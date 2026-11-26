@@ -1,0 +1,49 @@
+# Secret Hitler Online
+
+Онлайн-гра українською з кімнатами за коротким кодом, QR-запрошеннями, таємними ролями, виборами уряду й законодавчими раундами.
+
+## Firebase setup
+
+The application uses Firebase Authentication with Google sign-in and Cloud Firestore for accounts and persistent room state. PostgreSQL is no longer required.
+
+1. Create a Firebase project and add a Web app.
+2. In Authentication, enable Google as a sign-in provider and add `localhost` to authorized domains if it is not already listed.
+3. Create the Cloud Firestore database.
+4. In Project settings, copy the Web app values into `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`, `NEXT_PUBLIC_FIREBASE_PROJECT_ID` and `NEXT_PUBLIC_FIREBASE_APP_ID` in `.env`.
+5. Create a service account in Google Cloud IAM for this Firebase project. Put its project ID, client email and private key into `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL` and `FIREBASE_PRIVATE_KEY`. Set `FIREBASE_DATABASE_ID` to the database ID shown in the console (usually `default`). Keep the private key only in `.env`; encode its newlines as `\n` on one line.
+6. Deploy `firestore.rules` so web clients cannot access game state directly. The Node server uses Firebase Admin SDK and its service account.
+7. Run `npm run dev`.
+
+The Firebase Web API key is public app configuration. The service account private key is a server secret and must never use a `NEXT_PUBLIC_` variable or be committed.
+
+## Community rules and moderation
+
+Email/password and Google registration require acceptance of the privacy policy. Room creation additionally requires a verified email and a consent record for `PRIVACY_POLICY_VERSION`. The current text chat uses a server-side prohibited-term filter: flagged messages are hidden and stored in Firestore; the first two detections produce warnings and the third blocks the account. A super-admin can review reports and manage accounts in `/admin`. This simple filter can produce false positives or miss context, so it should not be treated as a complete moderation system.
+
+To send report alerts by email, configure a verified sender with Resend and set `ADMIN_ALERT_EMAIL`, `RESEND_API_KEY`, and `RESEND_FROM_EMAIL` in the server's private `.env`. Without these settings, reports remain available in Firestore and the admin panel, but email is not sent. Keep the Resend key server-side.
+
+Voice chat, speech transcription, loudness detection, and moderator accounts are not enabled yet. The privacy page describes how those features should be disclosed if enabled; they must not be presented as currently active.
+
+## Local addresses
+
+- Web app: `http://localhost:3000`
+- Socket.IO game server: `http://localhost:4000`
+- Super-admin panel: `http://localhost:3000/admin`
+
+## Gameplay
+
+- Signed-in players create their own rooms; guests can join an existing room by its invite.
+- Room titles are separate from random five-character join codes.
+- At least five players are required to start. The board and role count adapt to player count.
+- The game server validates Firebase ID tokens and privately sends roles and policy cards to the relevant player.
+- Cloud Firestore stores room state and account summaries. The client is denied direct database access by `firestore.rules`.
+
+## Project structure
+
+- `apps/web` — Next.js, TypeScript, Tailwind CSS, Firebase Auth.
+- `apps/server` — Node.js, Express, Socket.IO, Firebase Admin SDK.
+- `packages/shared` — shared game protocol types.
+
+## Landing hero media
+
+The landing page plays `apps/web/public/landing-intro.mp4` muted in a loop, with a locally drawn fallback and poster. That clip was supplied for this project. Before making the site public or commercial, confirm you have permission to distribute the clip; use another file by setting `NEXT_PUBLIC_LANDING_VIDEO_URL=/your-video.mp4` in `.env` and restarting the web app.

@@ -1,0 +1,10 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // All database access goes through the authenticated game server.
+    // Firebase Admin SDK bypasses client rules; browsers cannot read game state directly.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
