@@ -11,8 +11,16 @@ type Mode = "login" | "register" | "reset";
 
 function explainAuthError(error: unknown) {
   const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : "";
+  if (code === "auth/network-request-failed") {
+    return "Не вдалося з’єднатися з Firebase. Перевір інтернет і тимчасово вимкни блокувальник запитів для цього сайту. Якщо це опублікований сайт, перевір, що його домен додано у Firebase → Authentication → Settings → Authorized domains.";
+  }
+  if (code === "auth/popup-blocked") return "Браузер заблокував вікно Google. Дозволь спливні вікна для цього сайту й повтори спробу.";
+  if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") return "Вхід через Google скасовано. Спробуй ще раз.";
+  if (code === "auth/app-not-authorized" || code === "auth/invalid-app-credential") {
+    return "Firebase відхилив адресу сайту. Перевір Authorized domains і обмеження веб API-ключа в Google Cloud.";
+  }
   if (code === "auth/internal-error" || code === "auth/invalid-api-key") {
-    return "Firebase відхилив запит. Перевір у Firebase Console дозволений домен localhost і чи активний API-ключ вебзастосунку для Firebase Authentication.";
+    return "Firebase відхилив запит. Перевір, чи активний Google у Firebase Authentication → Sign-in method, чи дозволений домен сайту та чи API-ключ Firebase не має зайвих обмежень.";
   }
   if (code === "auth/invalid-credential" || code === "auth/wrong-password" || code === "auth/user-not-found") {
     return "Не вдалося увійти. Перевір email і пароль. Якщо акаунт ще не створений — обери «Реєстрація», а якщо забув пароль — натисни «Забув пароль».";
