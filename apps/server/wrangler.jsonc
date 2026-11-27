@@ -1,0 +1,48 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "secret-hitler-game-server",
+  "main": "src/cloudflare.ts",
+  "compatibility_date": "2026-11-28",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "observability": {
+    "enabled": true
+  },
+  "containers": [
+    {
+      "class_name": "GameServerContainer",
+      "scheduling_policy": "durable_object",
+      "images": {
+        "base": {
+          "dockerfile": "./Dockerfile",
+          "build_context": "../.."
+        }
+      }
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "GAME_SERVER",
+        "class_name": "GameServerContainer"
+      }
+    ]
+  },
+  "exports": {
+    "GameServerContainer": {
+      "type": "durable-object",
+      "storage": "sqlite"
+    }
+  },
+  "vars": {
+    "WEB_ORIGIN": "https://secret-hitler-lake.vercel.app",
+    "FIREBASE_PROJECT_ID": "secret-hitler-e7f24",
+    "FIREBASE_DATABASE_ID": "default",
+    "NEXT_PUBLIC_FIREBASE_API_KEY": "AIzaSyCy6HfFbjkXmwayvMr8b8ut2dT_oObsSo4",
+    "NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN": "secret-hitler-e7f24.firebaseapp.com",
+    "NEXT_PUBLIC_FIREBASE_APP_ID": "1:345621728914:web:26bb27a702fa46aef1204b",
+    "PRIVACY_POLICY_VERSION": "1.1",
+    "RESEND_FROM_EMAIL": ""
+  }
+}

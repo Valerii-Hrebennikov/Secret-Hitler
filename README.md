@@ -47,3 +47,17 @@ Voice chat, speech transcription, loudness detection, and moderator accounts are
 ## Landing hero media
 
 The landing page plays `apps/web/public/landing-intro.mp4` muted in a loop, with a locally drawn fallback and poster. That clip was supplied for this project. Before making the site public or commercial, confirm you have permission to distribute the clip; use another file by setting `NEXT_PUBLIC_LANDING_VIDEO_URL=/your-video.mp4` in `.env` and restarting the web app.
+# Cloudflare game server
+
+The Socket.IO game server can run as a Cloudflare Container behind a Worker and a Durable Object. Hyperdrive is not needed for the current Firebase-backed storage.
+
+Deployment prerequisites:
+
+- Workers Paid plan with Containers enabled.
+- Docker Desktop (or another Docker-compatible engine) running locally for the first image build.
+- Wrangler authenticated with the Cloudflare account.
+- Add the existing Firebase Admin and super-admin values from the private local `.env` as Wrangler secrets. Never commit them.
+
+From `apps/server`, deploy with `npx wrangler deploy`. The Worker routes all HTTP and Socket.IO traffic to one Durable Object/container so the current in-memory room state stays coordinated. After deployment, set both `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_SOCKET_URL` in the Vercel project to the Worker URL and redeploy the web app.
+
+The first Cloudflare Container deployment requires the Workers Paid plan. Container use may incur usage charges beyond the included plan allowance.
