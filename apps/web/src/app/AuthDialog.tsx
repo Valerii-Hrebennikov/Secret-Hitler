@@ -68,7 +68,10 @@ export default function AuthDialog({ open, onClose, onSuccess }: { open: boolean
     try {
       if (!firebaseAuth) throw new Error("Firebase ще не налаштований.");
       if (mode === "reset") {
-        await sendPasswordResetEmail(firebaseAuth, email.trim());
+        await sendPasswordResetEmail(firebaseAuth, email.trim(), {
+          url: `${window.location.origin}/`,
+          handleCodeInApp: false,
+        });
         setMessage("Якщо адреса зареєстрована, на неї надійде лист для скидання пароля.");
         return;
       }
