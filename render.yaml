@@ -22,7 +22,11 @@ services:
         sync: false
       - key: NEXT_PUBLIC_FIREBASE_APP_ID
         sync: false
-      - key: SUPER_ADMIN_EMAILS
+      - key: SUPER_ADMIN_USERNAME
+        sync: false
+      - key: SUPER_ADMIN_PASSWORD_SALT
+        sync: false
+      - key: SUPER_ADMIN_PASSWORD_HASH
         sync: false
       - key: ADMIN_SESSION_SECRET
         generateValue: true
