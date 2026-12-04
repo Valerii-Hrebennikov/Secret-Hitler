@@ -157,7 +157,7 @@ export default function Home() {
   const emit=(event:string,data:Record<string,unknown>={})=>socket?.emit(event,{code:room?.code,...data});
   const createRoom=()=>{sessionStorage.setItem("sho-name",name.trim());setBusy(true);socket?.emit("room:create",{name:name.trim(),roomName:roomName.trim()});};
   const joinRoom=()=>{sessionStorage.setItem("sho-name",name.trim());setBusy(true);socket?.emit("room:join",{code:code.trim(),name:name.trim(),playerId:sessionStorage.getItem("sho-player"),playerToken:sessionStorage.getItem("sho-player-token")});};
-  const signOut=async()=>{if(firebaseAuth)await firebaseSignOut(firebaseAuth);socket?.disconnect();socket?.connect();setAccount(null);setOwnedRooms([]);};
+  const signOut=async()=>{try{if(firebaseAuth)await firebaseSignOut(firebaseAuth);}finally{socket?.disconnect();setAccount(null);setOwnedRooms([]);window.location.assign("/");}};
   const dismissRole=()=>{if(room)sessionStorage.setItem(`sho-role-seen:${room.code}:${playerId}`,"1");setRoleStage(null);};
   const dismissMembership=()=>{if(room&&membership)sessionStorage.setItem(`sho-membership-seen:${room.code}:${membership.targetId}`,"1");setMembership(null);};
   const reset=()=>{if(room)emit("room:leave");setRoom(null);setRoleCard(null);setMembership(null);setRoleStage(null);setPlayerId("");["sho-player","sho-player-token","sho-code","sho-name"].forEach(key=>sessionStorage.removeItem(key));};
