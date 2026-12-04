@@ -16,6 +16,22 @@ The application uses Firebase Authentication with Google sign-in and Cloud Fires
 
 The Firebase Web API key is public app configuration. The service account private key is a server secret and must never use a `NEXT_PUBLIC_` variable or be committed.
 
+## Admin access
+
+Regular players continue to use Firebase Authentication with email/password or Google sign-in. Administrative access is separate and never uses email-based password reset.
+
+- Sign in at `/admin-login` with the owner username and password.
+- The owner username is `SUPER_ADMIN_USERNAME` on the server. Store only a password salt and hash in `SUPER_ADMIN_PASSWORD_SALT` and `SUPER_ADMIN_PASSWORD_HASH`; do not put the admin password in source control or send it by email.
+- Generate the salt and scrypt hash locally with Node.js (it will prompt for the password without displaying it):
+
+  ```sh
+  node -e 'const {scryptSync,randomBytes}=require("node:crypto"); const readline=require("node:readline").createInterface({input:process.stdin,output:process.stdout}); readline.question("Admin password: ", p=>{const salt=randomBytes(16); console.log("SUPER_ADMIN_PASSWORD_SALT="+salt.toString("hex")); console.log("SUPER_ADMIN_PASSWORD_HASH="+scryptSync(p,salt,64).toString("hex")); readline.close();});'
+  ```
+
+- Set the username, generated salt and hash in the server's private environment (for Render, use the matching fields from `render.yaml`). The password must be at least 12 characters. `ADMIN_SESSION_SECRET` must also be set to a random secret of at least 32 characters.
+- After signing in, the owner can create and revoke separate manager credentials in `/admin`. Manager passwords are shown only once. Managers can view statistics and rooms and create rooms; account management, moderation and manager access remain owner-only.
+- The session cookie is HTTP-only and expires after 12 hours. Manager accounts are stored in Firestore with scrypt password hashes.
+
 ## Community rules and moderation
 
 Email/password and Google registration require acceptance of the privacy policy. Room creation additionally requires a verified email and a consent record for `PRIVACY_POLICY_VERSION`. The current text chat uses a server-side prohibited-term filter: flagged messages are hidden and stored in Firestore; the first two detections produce warnings and the third blocks the account. A super-admin can review reports and manage accounts in `/admin`. This simple filter can produce false positives or miss context, so it should not be treated as a complete moderation system.
