@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: secret-hitler-api
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm install
+    startCommand: npm run dev:server
+    healthCheckPath: /health
+    envVars:
+      - key: WEB_ORIGIN
+        value: https://secret-hitler.forum
+      - key: FIREBASE_PROJECT_ID
+        value: secret-hitler-e7f24
+      - key: NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN
+        value: secret-hitler-e7f24.firebaseapp.com
+      - key: FIREBASE_CLIENT_EMAIL
+        sync: false
+      - key: FIREBASE_PRIVATE_KEY
+        sync: false
+      - key: NEXT_PUBLIC_FIREBASE_API_KEY
+        sync: false
+      - key: NEXT_PUBLIC_FIREBASE_APP_ID
+        sync: false
+      - key: SUPER_ADMIN_EMAILS
+        sync: false
+      - key: ADMIN_SESSION_SECRET
+        generateValue: true
