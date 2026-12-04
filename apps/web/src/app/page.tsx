@@ -104,7 +104,7 @@ export default function Home() {
   const joinUrl = useMemo(() => room && typeof window !== "undefined" ? `${window.location.origin}/${encodeURIComponent(room.code)}` : "", [room]);
 
   useEffect(() => {
-    const s = io(process.env.NEXT_PUBLIC_SOCKET_URL ?? `${window.location.protocol}//${window.location.hostname}:4000`, {
+    const s = io(process.env.NEXT_PUBLIC_SOCKET_URL ?? process.env.NEXT_PUBLIC_API_URL ?? `${window.location.protocol}//${window.location.hostname}:4000`, {
       withCredentials: true,
       auth: callback => {
         const current = firebaseAuth?.currentUser;
