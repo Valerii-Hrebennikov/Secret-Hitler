@@ -91,8 +91,9 @@ app.post("/auth/logout", requireTrustedOrigin, (_req, res) => res.json({ ok: tru
 app.post("/auth/admin/login", requireTrustedOrigin, async (req, res) => {
   const sessionSecret = process.env.ADMIN_SESSION_SECRET ?? "";
   const ownerUsername = (process.env.SUPER_ADMIN_USERNAME ?? "").trim();
-  const ownerPassword = process.env.SUPER_ADMIN_PASSWORD ?? "";
-  if (!ownerUsername || ownerPassword.length < 12 || sessionSecret.length < 32) { res.status(503).json({ error: "Вхід супер-адміністратора ще не налаштовано на сервері." }); return; }
+  const ownerPasswordSalt = process.env.SUPER_ADMIN_PASSWORD_SALT ?? "";
+  const ownerPasswordHash = process.env.SUPER_ADMIN_PASSWORD_HASH ?? "";
+  if (!ownerUsername || !/^[0-9a-f]{32}$/.test(ownerPasswordSalt) || !/^[0-9a-f]{128}$/.test(ownerPasswordHash) || sessionSecret.length < 32) { res.status(503).json({ error: "Вхід супер-адміністратора ще не налаштовано на сервері." }); return; }
   const address = req.ip || "unknown";
   const attempt = adminLoginAttempts.get(address);
   if (attempt && attempt.expiresAt > Date.now() && attempt.count >= 10) { res.status(429).json({ error: "Забагато спроб. Спробуй пізніше." }); return; }
@@ -101,7 +102,7 @@ app.post("/auth/admin/login", requireTrustedOrigin, async (req, res) => {
   const usernameLower = username.toLowerCase();
   let role: "owner" | "manager" | null = null;
   try {
-    if (safeEqual(usernameLower, ownerUsername.toLowerCase()) && safeEqual(password, ownerPassword)) {
+    if (safeEqual(usernameLower, ownerUsername.toLowerCase()) && verifyAdminPassword(password, `${ownerPasswordSalt}:${ownerPasswordHash}`)) {
       role = "owner";
     } else if (firestore && /^[a-z0-9_.-]{3,32}$/.test(usernameLower)) {
       const matches = await firestore.collection("adminAccounts").where("usernameLower", "==", usernameLower).limit(1).get();
