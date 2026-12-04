@@ -9,7 +9,7 @@ type UserRow = { id: string; email: string; displayName: string; blocked: boolea
 type ReportRow = { id: string; playerName?: string; roomCode?: string; kind?: string; text?: string; warning?: number; createdAt?: string | null };
 type AdminRole = "owner" | "manager";
 type ManagerAccount = { id: string; username: string; role: "manager"; createdAt: string | null };
-const apiBase = process.env.NEXT_PUBLIC_API_URL ?? process.env.NEXT_PUBLIC_SOCKET_URL ?? `${typeof window !== "undefined" ? window.location.protocol : "http:"}//${typeof window !== "undefined" ? window.location.hostname : "localhost"}:4000`;
+const apiBase = "/admin-api";
 
 export default function AdminPage() {
   const router = useRouter();
