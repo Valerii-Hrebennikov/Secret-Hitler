@@ -3,7 +3,7 @@ import express from "express";
 import cors from "cors";
 import { createServer } from "node:http";
 import { resolve } from "node:path";
-import { randomInt, randomUUID, randomBytes, timingSafeEqual, createHmac, scryptSync } from "node:crypto";
+import { randomInt, randomUUID, randomBytes, timingSafeEqual, createHmac } from "node:crypto";
 import { Server } from "socket.io";
 import { cert, getApps, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
@@ -88,36 +88,30 @@ app.post("/auth/consent", requireTrustedOrigin, async (req, res) => {
 
 app.post("/auth/logout", requireTrustedOrigin, (_req, res) => res.json({ ok: true }));
 
-app.post("/auth/admin/login", requireTrustedOrigin, (req, res) => {
-  const address = req.ip ?? "unknown"; const now = Date.now(); const attempt = failedAdminAttempts.get(address);
-  if (attempt && attempt.expires > now && attempt.count >= 12) { res.status(429).json({ error: "Забагато спроб входу. Спробуй за 10 хвилин." }); return; }
-  const username = typeof req.body?.username === "string" ? req.body.username.slice(0, 80) : "";
-  const password = typeof req.body?.password === "string" ? req.body.password.slice(0, 256) : "";
-  const configUsername = process.env.SUPER_ADMIN_USERNAME ?? "";
-  const salt = process.env.SUPER_ADMIN_PASSWORD_SALT ?? "";
-  const expectedHash = process.env.SUPER_ADMIN_PASSWORD_HASH ?? "";
+app.post("/auth/admin/login", requireTrustedOrigin, async (req, res) => {
   const sessionSecret = process.env.ADMIN_SESSION_SECRET ?? "";
-  if (!configUsername || !/^[a-f0-9]{32}$/i.test(salt) || !/^[a-f0-9]{128}$/i.test(expectedHash) || sessionSecret.length < 32) { res.status(503).json({ error: "Обліковий запис супер-адміністратора не налаштовано." }); return; }
-  const providedHash = scryptSync(password || "invalid", salt, 64).toString("hex");
-  const valid = safeEqual(username, configUsername) && safeEqual(providedHash, expectedHash);
-  if (!valid) {
-    if (!attempt || attempt.expires <= now) failedAdminAttempts.set(address, { count: 1, expires: now + 10 * 60_000 }); else attempt.count++;
-    res.status(401).json({ error: "Неправильний логін або пароль." }); return;
-  }
-  failedAdminAttempts.delete(address);
-  const expiry = Date.now() + 12 * 60 * 60_000;
-  for (const [id, expiresAt] of activeAdminSessions) if (expiresAt <= Date.now()) activeAdminSessions.delete(id);
-  const nonce = randomBytes(16).toString("hex"); activeAdminSessions.set(nonce, expiry);
-  const payload = Buffer.from(`${configUsername}|${expiry}|${nonce}`).toString("base64url");
-  const signature = createHmac("sha256", sessionSecret).update(payload).digest("base64url");
-  res.cookie("sho-admin-session", `${payload}.${signature}`, cookieOptions(12 * 60 * 60_000));
-  res.json({ ok: true, username: configUsername });
+  const allowedEmails = new Set((process.env.SUPER_ADMIN_EMAILS ?? "").split(",").map(value => value.trim().toLowerCase()).filter(Boolean));
+  if (!firebaseAuth || allowedEmails.size === 0 || sessionSecret.length < 32) { res.status(503).json({ error: "Вхід супер-адміністратора ще не налаштовано на сервері." }); return; }
+  try {
+    const token = bearerToken(req);
+    if (!token) { res.status(401).json({ error: "Увійди через Google-акаунт супер-адміністратора." }); return; }
+    const identity = await firebaseAuth.verifyIdToken(token);
+    const email = (identity.email ?? "").trim().toLowerCase();
+    if (!identity.email_verified || !allowedEmails.has(email)) { res.status(403).json({ error: "Цей Google-акаунт не має прав супер-адміністратора." }); return; }
+    const expiry = Date.now() + 12 * 60 * 60_000;
+    for (const [id, expiresAt] of activeAdminSessions) if (expiresAt <= Date.now()) activeAdminSessions.delete(id);
+    const nonce = randomBytes(16).toString("hex"); activeAdminSessions.set(nonce, expiry);
+    const payload = Buffer.from(`${email}|${expiry}|${nonce}`).toString("base64url");
+    const signature = createHmac("sha256", sessionSecret).update(payload).digest("base64url");
+    res.cookie("sho-admin-session", `${payload}.${signature}`, cookieOptions(12 * 60 * 60_000));
+    res.json({ ok: true, email });
+  } catch { res.status(401).json({ error: "Не вдалося підтвердити Google-акаунт." }); }
 });
 
 app.get("/auth/admin/me", requireTrustedOrigin, (req, res) => {
   const username = adminSessionUsername(req);
   if (!username) { res.status(401).json({ error: "Потрібно увійти." }); return; }
-  res.json({ username });
+  res.json({ email: username });
 });
 
 app.post("/auth/admin/logout", requireTrustedOrigin, (req, res) => {
@@ -130,6 +124,17 @@ app.post("/auth/admin/logout", requireTrustedOrigin, (req, res) => {
 app.get("/account/rooms", requireTrustedOrigin, requireUser, (req, res) => {
   const userId = (req as AuthenticatedRequest).user!.id;
   res.json([...rooms.values()].filter(room => room.ownerUserId === userId).map(room => ({ code: room.code, name: room.name, status: room.status, players: room.players.length, connected: room.players.filter(player => player.connected).length })));
+});
+
+app.patch("/account/profile", requireTrustedOrigin, requireUser, async (req, res) => {
+  if (!firestore) { res.status(503).json({ error: "Firestore не налаштований." }); return; }
+  const userId = (req as AuthenticatedRequest).user!.id;
+  const displayName = typeof req.body?.displayName === "string" ? req.body.displayName.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 60) : "";
+  if (displayName.length < 2) { res.status(400).json({ error: "Ім’я має містити щонайменше 2 символи." }); return; }
+  try {
+    await firestore.collection("users").doc(userId).set({ displayName, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    res.json({ ok: true, displayName });
+  } catch (error) { console.error("Account profile update failed", error); res.status(503).json({ error: "Не вдалося зберегти ім’я." }); }
 });
 
 app.get("/admin/users", requireTrustedOrigin, requireAdmin, async (_req, res) => {
@@ -243,7 +248,6 @@ function makeRoomCode() {
   return code;
 }
 
-const failedAdminAttempts = new Map<string, { count: number; expires: number }>();
 const activeAdminSessions = new Map<string, number>();
 const failedRoomLookups = new Map<string, { count: number; expires: number }>();
 type AccountUser = { id: string; email: string; displayName: string };
@@ -286,7 +290,7 @@ function adminSessionUsername(req: express.Request): string | null {
   if (!safeEqual(signature, expected)) return null;
   try {
     const [username, expiry, nonce] = Buffer.from(payload, "base64url").toString().split("|");
-    if (!username || !/^[0-9]+$/.test(expiry ?? "") || Number(expiry) < Date.now() || username !== process.env.SUPER_ADMIN_USERNAME || activeAdminSessions.get(nonce ?? "") !== Number(expiry)) return null;
+    if (!username || !/^[0-9]+$/.test(expiry ?? "") || Number(expiry) < Date.now() || activeAdminSessions.get(nonce ?? "") !== Number(expiry)) return null;
     return username;
   } catch { return null; }
 }
