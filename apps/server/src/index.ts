@@ -17,7 +17,7 @@ const AVATARS = new Set(["detective", "diplomat", "journalist", "advisor", "obse
 const ACCESSORIES = new Set(["none", "hat", "glasses", "monocle", "rose", "feather"]);
 const safeChoice = (value: unknown, choices: Set<string>, fallback: string) => typeof value === "string" && choices.has(value) ? value : fallback;
 type Room = {
-  code: string; name: string; ownerUserId?: string; createdAt: string; hostId: string; status: "lobby" | "game" | "finished"; phase: GamePhase; players: Player[];
+  code: string; name: string; ownerUserId?: string; ownerToken: string; createdAt: string; hostId: string; status: "lobby" | "game" | "finished"; phase: GamePhase; players: Player[];
   presidentId?: string; chancellorId?: string; proposedChancellorId?: string; previousPresidentId?: string;
   lastChancellorId?: string; resumePresidentId?: string; electionVotes: Record<string, boolean>;
   electionTracker: number; electionCount: number; liberalPolicies: number; fascistPolicies: number;
@@ -556,7 +556,7 @@ function eligibleChancellors(room: Room) {
 
 function createRoom(code: string, name: string, player?: Player, ownerUserId?: string): Room {
   return {
-    code, name, ownerUserId, createdAt: new Date().toISOString(), hostId: player?.id ?? randomUUID(), status: "lobby", phase: "lobby", players: player ? [player] : [], electionVotes: {},
+    code, name, ownerUserId, ownerToken: randomBytes(32).toString("base64url"), createdAt: new Date().toISOString(), hostId: player?.id ?? randomUUID(), status: "lobby", phase: "lobby", players: player ? [player] : [], electionVotes: {},
     electionTracker: 0, electionCount: 0, liberalPolicies: 0, fascistPolicies: 0,
     drawPile: [], discardPile: [], investigatedPlayerIds: [], membershipCards: {},
   };
@@ -608,7 +608,7 @@ io.on("connection", socket => {
     const room = createRoom(code, safeRoomName, undefined, socket.data.userId);
     rooms.set(code, room);
     socket.join(code);
-    socket.emit("room:created", { code, name: room.name });
+    socket.emit("room:created", { code, name: room.name, ownerToken: room.ownerToken });
     emitRoom(room);
   });
 
@@ -632,9 +632,9 @@ io.on("connection", socket => {
     emitRoom(room);
   });
 
-  socket.on("room:watch", ({ code }) => {
+  socket.on("room:watch", ({ code, ownerToken }) => {
     const room = rooms.get(String(code ?? "").trim().toUpperCase());
-    if (!room || !socket.data.userId || room.ownerUserId !== socket.data.userId) {
+    if (!room || !room.ownerToken || !safeEqual(String(ownerToken ?? ""), room.ownerToken)) {
       fail(socket.id, "Не вдалося відкрити екран очікування цієї кімнати.");
       return;
     }
@@ -896,6 +896,7 @@ async function initializeFirebase() {
   for (const document of saved.docs) {
     const room = document.get("state") as Room | undefined;
     if (!room?.code || !Array.isArray(room.players)) continue;
+    room.ownerToken ||= randomBytes(32).toString("base64url");
     room.players.forEach(player => { player.connected = false; player.socketId = ""; });
     if (room.status === "lobby") {
       room.players = room.players.filter(player => player.id !== room.hostId && !player.isHost);
