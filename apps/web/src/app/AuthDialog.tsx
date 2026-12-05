@@ -4,7 +4,8 @@ import { useState } from "react";
 import { createUserWithEmailAndPassword, getAdditionalUserInfo, GoogleAuthProvider, sendEmailVerification, sendPasswordResetEmail, signInWithEmailAndPassword, signInWithPopup, updateProfile } from "@firebase/auth";
 import { firebaseAuth } from "@/lib/firebase";
 
-const apiBase = process.env.NEXT_PUBLIC_API_URL ?? process.env.NEXT_PUBLIC_SOCKET_URL ?? `${typeof window !== "undefined" ? window.location.protocol : "http:"}//${typeof window !== "undefined" ? window.location.hostname : "localhost"}:4000`;
+const fallbackApi = typeof window !== "undefined" && !["localhost", "127.0.0.1"].includes(window.location.hostname) ? "https://secret-hitler-api-p9hi.onrender.com" : "http://localhost:4000";
+const apiBase = process.env.NEXT_PUBLIC_API_URL ?? process.env.NEXT_PUBLIC_SOCKET_URL ?? fallbackApi;
 const button = "min-h-12 w-full bg-[#a9252d] px-4 font-bold text-[#fff7ee] disabled:cursor-not-allowed disabled:opacity-40";
 const input = "mt-1 h-12 w-full border border-[#493b36] bg-[#100e0d] px-3 text-white outline-none focus:border-[#a9252d]";
 type Mode = "login" | "register" | "reset";

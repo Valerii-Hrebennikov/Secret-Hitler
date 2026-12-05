@@ -12,7 +12,8 @@ type Notice = { type: "success" | "error"; text: string };
 type Account = { id: string; email: string; displayName: string };
 type OwnedRoom = { code: string; name: string; status: string; players: number; connected: number };
 type ChatMessage = { id: string; playerId: string; playerName: string; text: string; createdAt: string };
-const apiBase = process.env.NEXT_PUBLIC_API_URL ?? process.env.NEXT_PUBLIC_SOCKET_URL ?? `${typeof window !== "undefined" ? window.location.protocol : "http:"}//${typeof window !== "undefined" ? window.location.hostname : "localhost"}:4000`;
+const fallbackApi = typeof window !== "undefined" && !["localhost", "127.0.0.1"].includes(window.location.hostname) ? "https://secret-hitler-api-p9hi.onrender.com" : "http://localhost:4000";
+const apiBase = process.env.NEXT_PUBLIC_API_URL ?? process.env.NEXT_PUBLIC_SOCKET_URL ?? fallbackApi;
 const panel = "border border-[#493b36] bg-[#1a1715] p-5 sm:p-7";
 const button = "min-h-12 border border-[#5a4942] bg-transparent px-4 font-semibold text-[#f4eee5] disabled:cursor-not-allowed disabled:opacity-40";
 const primary = "min-h-12 bg-[#a9252d] px-5 font-bold text-[#fff7ee] disabled:cursor-not-allowed disabled:opacity-40";
@@ -108,7 +109,7 @@ export default function Home() {
   const joinUrl = useMemo(() => room && typeof window !== "undefined" ? `${window.location.origin}/${encodeURIComponent(room.code)}` : "", [room]);
 
   useEffect(() => {
-    const s = io(process.env.NEXT_PUBLIC_SOCKET_URL ?? process.env.NEXT_PUBLIC_API_URL ?? `${window.location.protocol}//${window.location.hostname}:4000`, {
+    const s = io(process.env.NEXT_PUBLIC_SOCKET_URL ?? process.env.NEXT_PUBLIC_API_URL ?? fallbackApi, {
       withCredentials: true,
       auth: callback => {
         const current = firebaseAuth?.currentUser;

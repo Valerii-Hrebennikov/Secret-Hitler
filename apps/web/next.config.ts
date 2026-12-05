@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
-const socketOrigin = process.env.NEXT_PUBLIC_SOCKET_URL ?? "http://localhost:4000";
+const defaultApiOrigin = process.env.NODE_ENV === "production" ? "https://secret-hitler-api-p9hi.onrender.com" : "http://localhost:4000";
+const socketOrigin = process.env.NEXT_PUBLIC_SOCKET_URL ?? process.env.NEXT_PUBLIC_API_URL ?? defaultApiOrigin;
 const apiOrigin = process.env.NEXT_PUBLIC_API_URL ?? socketOrigin;
 const nextConfig: NextConfig = {
   transpilePackages: ["@sho/shared"],
