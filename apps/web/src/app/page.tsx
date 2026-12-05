@@ -288,7 +288,7 @@ export default function Home() {
       {room.status==="game"&&<GameMusic/>}<PolicyBoard room={room}/><div className="mt-5 grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]"><div className={panel}><div className="mb-4 flex justify-between"><h2 className="m-0 text-2xl font-bold">Гравці за столом</h2><span className="text-sm text-[#a99d91]">{room.players.filter(p=>p.isAlive).length} у грі</span></div><div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6">{room.players.map(p=><div key={p.id} className={`border p-3 ${p.isAlive?"border-[#493b36] bg-[#211c19]":"border-[#332d29] bg-[#151312] opacity-40 line-through"}`}><div className="flex items-center justify-between"><span className="font-bold">{p.name}</span>{p.id===room.presidentId&&<span className="text-xs text-[#ddc18e]">ПРЕЗИДЕНТ</span>}{p.id===room.chancellorId&&<span className="text-xs text-[#d3d0c8]">КАНЦЛЕР</span>}</div>{p.id===room.proposedChancellorId&&<small className="text-[#b2a79b]">Кандидат у канцлери</small>}{!p.connected&&<small className="block text-[#8f8377]">не в мережі</small>}</div>)}</div></div><div className={panel}><div className="flex items-center justify-between"><h2 className="m-0 text-2xl font-bold">Хід гри</h2><button className="text-sm text-[#b2a79b]" onClick={()=>setShowRules(true)}>Правила</button></div><GameActions room={room} meId={playerId} role={roleCard} hand={hand} vetoRequest={vetoRequest} peek={peek} emit={emit}/></div></div>
       {room.status==="finished"&&<button className={`${button} mt-5`} onClick={reset}>Повернутися на головну</button>}
       </>}
-      {room.status!=="lobby"&&<section className={`${panel} mt-5`}><h2 className="m-0 text-2xl font-bold">Чат кімнати</h2><p className="mt-1 text-sm text-[#a99d91]">Повторні повідомлення з образами блокуються; правила чату пояснені в політиці.</p><div aria-live="polite" className="mt-4 max-h-64 min-h-24 space-y-2 overflow-y-auto border-y border-[#342c28] py-3">{chatMessages.length===0?<p className="text-sm text-[#8f8377]">Повідомлень поки немає.</p>:chatMessages.map(message=><p key={message.id} className="m-0 break-words text-sm"><strong>{message.playerName}: </strong>{message.text}</p>)}</div><form onSubmit={sendChat} className="mt-3 flex gap-2 max-sm:flex-col"><input value={chatText} onChange={event=>setChatText(event.target.value)} maxLength={500} placeholder="Напиши повідомлення" className="h-12 min-w-0 flex-1 border border-[#493b36] bg-[#100e0d] px-3"/><button disabled={!chatText.trim()} className={button}>Надіслати</button></form></section>}
+      {room.status!=="lobby"&&<section className={`${panel} mt-5`}><h2 className="m-0 text-2xl font-bold">Чат кімнати</h2><p className="mt-1 text-sm text-[#a99d91]">Повторні повідомлення з образами блокуються; правила чату пояснені в політиці.</p>{room.status==="game"&&playerId&&<VoiceChat socket={socket} roomCode={room.code} players={room.players} playerId={playerId}/>}<div aria-live="polite" className="mt-4 max-h-64 min-h-24 space-y-2 overflow-y-auto border-y border-[#342c28] py-3">{chatMessages.length===0?<p className="text-sm text-[#8f8377]">Повідомлень поки немає.</p>:chatMessages.map(message=><p key={message.id} className="m-0 break-words text-sm"><strong>{message.playerName}: </strong>{message.text}</p>)}</div><form onSubmit={sendChat} className="mt-3 flex gap-2 max-sm:flex-col"><input value={chatText} onChange={event=>setChatText(event.target.value)} maxLength={500} placeholder="Напиши повідомлення" className="h-12 min-w-0 flex-1 border border-[#493b36] bg-[#100e0d] px-3"/><button disabled={!chatText.trim()} className={button}>Надіслати</button></form></section>}
     </section>}
     {showCustomizer&&<div className="fixed inset-0 z-40 grid place-items-center bg-black/80 p-4" onMouseDown={event=>{if(event.target===event.currentTarget)setShowCustomizer(false);}}><section className="max-h-[90vh] w-full max-w-3xl overflow-y-auto border border-[#5a4942] bg-[#171412] p-5 sm:p-8"><div className="flex items-start justify-between gap-4"><div><p className="m-0 text-xs font-bold tracking-[.18em] text-[#c43840]">ТВІЙ ОБРАЗ ЗА СТОЛОМ</p><h2 className="mb-0 mt-2 text-3xl font-black">Налаштуй персонажа</h2></div><button className={button} onClick={()=>setShowCustomizer(false)}>Закрити</button></div><div className="my-5 flex flex-col items-center border-y border-[#493b36] py-5"><PlayerPortrait name={name||"Гравець"} avatar={selectedAvatar} accessory={selectedAccessory} large/><input className="mt-4 h-12 w-full max-w-sm border border-[#493b36] bg-[#100e0d] px-4 text-center text-lg outline-none focus:border-[#a9252d]" aria-label="Ім’я гравця" maxLength={24} value={name} onChange={event=>setName(event.target.value)} /></div><h3 className="text-sm font-bold tracking-[.14em] text-[#b2a79b]">ОБЕРИ ПЕРСОНАЖА</h3><div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{avatarOptions.map(option=><button key={option.id} onClick={()=>setSelectedAvatar(option.id)} className={`flex items-center gap-3 border p-3 text-left ${selectedAvatar===option.id?"border-[#b52830] bg-[#2a211e]":"border-[#493b36] bg-[#1a1715]"}`}><span className="grid size-11 place-items-center border border-[#5a4942] bg-[#211c19] text-2xl text-[#dfc99f]">{option.mark}</span><span><strong className="block">{option.name}</strong><small className="text-[#8f8377]">Образ</small></span></button>)}</div><h3 className="mt-6 text-sm font-bold tracking-[.14em] text-[#b2a79b]">ДОДАЙ АКСЕСУАР</h3><div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{accessoryOptions.map(option=><button key={option.id} onClick={()=>setSelectedAccessory(option.id)} className={`flex items-center gap-3 border p-3 text-left ${selectedAccessory===option.id?"border-[#b52830] bg-[#2a211e]":"border-[#493b36] bg-[#1a1715]"}`}><span className="grid size-10 place-items-center border border-[#5a4942] text-xl text-[#dfc99f]">{option.mark}</span><strong>{option.name}</strong></button>)}</div><button className={`${primary} mt-6 w-full`} disabled={name.trim().length<2} onClick={saveAppearance}>Зберегти образ</button></section></div>}
     {qrExpanded&&room&&<button className="fixed inset-0 z-50 grid place-items-center bg-black/90 p-5" onClick={()=>setQrExpanded(false)} aria-label="Закрити збільшений QR-код"><span className="border border-[#796451] bg-[#eee5d4] p-4 shadow-2xl sm:p-7"><QRCodeSVG value={joinUrl} size={Math.min(440,typeof window!=="undefined"?window.innerWidth-72:360)} bgColor="#eee5d4" fgColor="#171311"/><small className="mt-3 block text-center font-sans text-sm text-[#211d18]">{room.code} · Натисни, щоб закрити</small></span></button>}
@@ -298,6 +298,59 @@ export default function Home() {
     <AuthDialog open={authOpen} onClose={()=>setAuthOpen(false)} onSuccess={()=>{socket?.disconnect();socket?.connect();setNotice({type:"success",text:"Вхід успішний."});if(window.location.pathname==="/"){window.history.replaceState({},"","/account");setIsAccountRoute(true);setIsPlayRoute(false);}}}/>
   </main>;
 }
+
+type VoicePeer = { pc: RTCPeerConnection; polite: boolean; makingOffer: boolean; pendingCandidates: RTCIceCandidateInit[] };
+
+function VoiceChat({socket,roomCode,players,playerId}:{socket:Socket|null;roomCode:string;players:PublicPlayer[];playerId:string}) {
+  const [micEnabled,setMicEnabled]=useState(false); const [voiceError,setVoiceError]=useState(""); const [remoteStreams,setRemoteStreams]=useState<Record<string,MediaStream>>({});
+  const peers=useRef(new Map<string,VoicePeer>()); const localStream=useRef<MediaStream|null>(null); const playersRef=useRef(players); const ensurePeerRef=useRef<((id:string)=>VoicePeer|null)|null>(null);
+  playersRef.current=players;
+  useEffect(()=>{
+    if(!socket||!playerId)return;
+    let active=true;
+    const ensurePeer=(remoteId:string):VoicePeer|null=>{
+      const existing=peers.current.get(remoteId); if(existing)return existing;
+      if(!playersRef.current.some(player=>player.id===remoteId&&player.connected))return null;
+      const pc=new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"},{urls:"stun:stun1.l.google.com:19302"}]});
+      const peer:VoicePeer={pc,polite:playerId.localeCompare(remoteId)>0,makingOffer:false,pendingCandidates:[]}; peers.current.set(remoteId,peer);
+      const stream=localStream.current; if(stream)stream.getAudioTracks().forEach(track=>pc.addTrack(track,stream));
+      pc.ontrack=event=>{const remote=event.streams[0]??new MediaStream([event.track]);if(active)setRemoteStreams(current=>({...current,[remoteId]:remote}));};
+      pc.onicecandidate=event=>{if(event.candidate)socket.emit("voice:signal",{code:roomCode,to:remoteId,candidate:event.candidate.toJSON()});};
+      pc.onnegotiationneeded=async()=>{try{if(pc.signalingState!=="stable")return;peer.makingOffer=true;await pc.setLocalDescription(await pc.createOffer());if(pc.localDescription)socket.emit("voice:signal",{code:roomCode,to:remoteId,description:pc.localDescription.toJSON()});}catch{}finally{peer.makingOffer=false;}};
+      pc.onconnectionstatechange=()=>{if(pc.connectionState==="failed"&&active)setVoiceError("З’єднання з одним з учасників не вдалося. Спробуй вимкнути й увімкнути мікрофон.");};
+      return peer;
+    };
+    ensurePeerRef.current=ensurePeer;
+    const onSignal=async({from,description,candidate}:{from:string;description?:RTCSessionDescriptionInit;candidate?:RTCIceCandidateInit})=>{
+      const peer=ensurePeer(from); if(!peer)return; const {pc,polite}=peer;
+      try{
+        if(candidate){if(pc.remoteDescription)await pc.addIceCandidate(candidate);else peer.pendingCandidates.push(candidate);}
+        if(!description)return;
+        const collision=description.type==="offer"&&(peer.makingOffer||pc.signalingState!=="stable"); if(collision&&!polite)return;
+        if(collision)await pc.setLocalDescription({type:"rollback"});
+        await pc.setRemoteDescription(description);
+        for(const pending of peer.pendingCandidates.splice(0))await pc.addIceCandidate(pending);
+        if(description.type==="offer"){await pc.setLocalDescription(await pc.createAnswer());if(pc.localDescription)socket.emit("voice:signal",{code:roomCode,to:from,description:pc.localDescription.toJSON()});}
+      }catch{setVoiceError("Не вдалося встановити голосове з’єднання. Перевір мережу й спробуй ще раз.");}
+    };
+    socket.on("voice:signal",onSignal);
+    return()=>{active=false;socket.off("voice:signal",onSignal);ensurePeerRef.current=null;peers.current.forEach(({pc})=>pc.close());peers.current.clear();localStream.current?.getTracks().forEach(track=>track.stop());localStream.current=null;setMicEnabled(false);setRemoteStreams({});};
+  },[socket,roomCode,playerId]);
+  const toggleMic=async()=>{
+    setVoiceError("");
+    if(!socket||!playerId){setVoiceError("Голосовий чат доступний лише учасникам гри.");return;}
+    if(localStream.current){const nextEnabled=!micEnabled;localStream.current.getAudioTracks().forEach(track=>track.enabled=nextEnabled);setMicEnabled(nextEnabled);return;}
+    try{
+      if(!navigator.mediaDevices?.getUserMedia)throw new Error("Браузер не підтримує мікрофон.");
+      const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false}); localStream.current=stream;
+      playersRef.current.filter(player=>player.id!==playerId&&player.connected).forEach(player=>ensurePeerRef.current?.(player.id)?.pc.addTrack(stream.getAudioTracks()[0],stream));
+      setMicEnabled(true);
+    }catch(error){setVoiceError(error instanceof Error?error.message:"Не вдалося отримати доступ до мікрофона.");}
+  };
+  return <div className="mt-5 border border-[#493b36] bg-[#151312] p-4"><div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="m-0 text-base font-bold">Голосовий чат</h3><p className="mb-0 mt-1 text-xs text-[#8f8377]">Мікрофон вимкнений, доки ти його не ввімкнеш.</p></div><button type="button" aria-pressed={micEnabled} disabled={!playerId} onClick={()=>void toggleMic()} className={`${micEnabled?button:primary} min-h-11 px-4`}>{micEnabled?"Вимкнути мікрофон":"Увімкнути мікрофон"}</button></div>{voiceError&&<p role="status" className="mb-0 mt-3 text-sm text-[#dd7474]">{voiceError}</p>}{Object.entries(remoteStreams).map(([id,stream])=><RemoteVoiceAudio key={id} stream={stream}/>)}</div>;
+}
+
+function RemoteVoiceAudio({stream}:{stream:MediaStream}) { const audio=useRef<HTMLAudioElement>(null); useEffect(()=>{const element=audio.current;if(!element)return;element.srcObject=stream;void element.play().catch(()=>undefined);},[stream]);return <audio ref={audio} autoPlay playsInline className="hidden"/>; }
 
 function PolicyBoard({room}:{room:PublicRoom}) {
   const count=room.players.length; const profile=count<=6?"5–6":count<=8?"7–8":"9+";
