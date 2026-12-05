@@ -712,9 +712,8 @@ io.on("connection", socket => {
     if (player) { player.socketId = socket.id; player.connected = true; player.name = safeName; player.avatar = safeChoice(avatar, AVATARS, player.avatar || "detective"); player.accessory = safeChoice(accessory, ACCESSORIES, player.accessory || "none"); }
     else {
       if (room.status !== "lobby") { fail(socket.id, "Гра вже почалася. До неї можна повернутися лише з цієї вкладки."); return; }
-      const becomesHost = room.players.length === 0;
-      player = { id: randomUUID(), name: safeName, isHost: becomesHost, connected: true, isAlive: true, ready: false, avatar: safeChoice(avatar, AVATARS, "detective"), accessory: safeChoice(accessory, ACCESSORIES, "none"), socketId: socket.id, sessionToken: randomBytes(32).toString("base64url"), userId: socket.data.userId };
-      if (becomesHost) { room.hostId = player.id; room.players.forEach(candidate => candidate.isHost = false); }
+      if (room.players.length === 0 || !room.players.some(candidate => candidate.id === room.hostId)) { fail(socket.id, "Організатор ще не відкрив цю кімнату. Попроси його створити нову й надіслати код."); return; }
+      player = { id: randomUUID(), name: safeName, isHost: false, connected: true, isAlive: true, ready: false, avatar: safeChoice(avatar, AVATARS, "detective"), accessory: safeChoice(accessory, ACCESSORIES, "none"), socketId: socket.id, sessionToken: randomBytes(32).toString("base64url"), userId: socket.data.userId };
       room.players.push(player);
     }
     socket.join(room.code);
