@@ -132,6 +132,24 @@
 .not-hitler-mark { margin-top: 13px; border: 1px solid #62332a; padding: 7px 9px; font-size: 10px; font-weight: 900; letter-spacing: .12em; }
 .membership-card-dismiss { margin-top: auto; padding-top: 16px; font-size: 9px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
 
+.sh-portrait {
+  position: relative; display: grid; width: 58px; height: 58px; flex: 0 0 58px; place-items: center;
+  border: 1px solid #7a6248; border-radius: 50%; background: radial-gradient(circle at 35% 28%, #66503a, #211b18 72%);
+  color: #ead7b0; font: 34px/1 Georgia,serif; box-shadow: inset 0 0 0 4px #211b18, inset 0 0 0 5px #594532;
+}
+.sh-portrait > span { transform: translateY(-1px); }
+.sh-portrait i { position: absolute; top: -4px; right: -5px; display: grid; width: 23px; height: 23px; place-items: center; border: 1px solid #8e302f; border-radius: 50%; background: #221a18; color: #e5cda1; font: normal 15px/1 Georgia,serif; }
+.sh-portrait-diplomat { background: radial-gradient(circle at 35% 28%, #66534a, #211b18 72%); color: #dfc9ae; }
+.sh-portrait-journalist { background: radial-gradient(circle at 35% 28%, #615648, #211b18 72%); color: #e2d2ab; }
+.sh-portrait-advisor { background: radial-gradient(circle at 35% 28%, #55564c, #211b18 72%); color: #ddd5bc; }
+.sh-portrait-observer { background: radial-gradient(circle at 35% 28%, #5c4c46, #211b18 72%); color: #e5caa7; }
+.sh-portrait-agent { background: radial-gradient(circle at 35% 28%, #65474a, #211b18 72%); color: #e4c2a7; }
+.sh-portrait-large { width: 96px; height: 96px; flex-basis: 96px; font-size: 56px; }
+.sh-portrait-large i { width: 30px; height: 30px; font-size: 19px; }
+.sh-qr-button { display: flex; flex-direction: column; align-items: center; gap: 9px; border: 0; background: transparent; cursor: zoom-in; }
+.sh-qr-button small { color: #a99d91; font-size: 11px; letter-spacing: .04em; }
+.sh-qr-button:hover span { outline: 2px solid #ad3337; outline-offset: 3px; }
+
 @keyframes card-emerge {
   from { opacity: 0; transform: translateY(75px) scale(.84) rotateX(12deg); }
   to { opacity: 1; transform: translateY(0) scale(1) rotateX(0); }
