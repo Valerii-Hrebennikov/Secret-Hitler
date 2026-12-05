@@ -13,6 +13,9 @@ import type { GamePhase, Party, Policy, PresidentialPower, PublicPlayer, PublicR
 dotenv.config({ path: resolve(process.cwd(), "../../.env") });
 
 type Player = PublicPlayer & { socketId: string; sessionToken: string; userId?: string; role?: Role; chatMuted?: boolean };
+const AVATARS = new Set(["detective", "diplomat", "journalist", "advisor", "observer", "agent"]);
+const ACCESSORIES = new Set(["none", "hat", "glasses", "monocle", "rose", "feather"]);
+const safeChoice = (value: unknown, choices: Set<string>, fallback: string) => typeof value === "string" && choices.has(value) ? value : fallback;
 type Room = {
   code: string; name: string; ownerUserId?: string; createdAt: string; hostId: string; status: "lobby" | "game" | "finished"; phase: GamePhase; players: Player[];
   presidentId?: string; chancellorId?: string; proposedChancellorId?: string; previousPresidentId?: string;
@@ -395,7 +398,7 @@ function shuffle<T>(items: T[]): T[] {
 function publicRoom(room: Room): PublicRoom {
   return {
     code: room.code, name: room.name, status: room.status, phase: room.phase, hostId: room.hostId,
-    players: room.players.map(({id,name,isHost,connected,isAlive}) => ({id,name,isHost,connected,isAlive})),
+    players: room.players.map(({id,name,isHost,connected,isAlive,ready,avatar,accessory}) => ({id,name,isHost,connected,isAlive,ready,avatar,accessory})),
     presidentId: room.presidentId, chancellorId: room.chancellorId, proposedChancellorId: room.proposedChancellorId,
     previousPresidentId: room.previousPresidentId, lastChancellorId: room.lastChancellorId,
     electionTracker: room.electionTracker, electionCount: room.electionCount,
@@ -676,7 +679,7 @@ io.on("connection", socket => {
     next();
   });
 
-  socket.on("room:create", async ({ name, roomName }) => {
+  socket.on("room:create", async ({ name, roomName, avatar, accessory }) => {
     if (typeof socket.data.userId !== "string") { fail(socket.id, "Увійди через Google, щоб створювати кімнати."); return; }
     if (socket.data.emailVerified !== true) { fail(socket.id, "Підтвердь адресу електронної пошти, щоб створювати кімнати."); return; }
     const profile = firestore ? await firestore.collection("users").doc(socket.data.userId).get() : null;
@@ -689,7 +692,7 @@ io.on("connection", socket => {
     if (safeRoomName.length < 2) { fail(socket.id, "Назва кімнати має містити щонайменше два символи."); return; }
     const id = randomUUID();
     const code = makeRoomCode();
-    const player: Player = { id, name: safeName, isHost: true, connected: true, isAlive: true, socketId: socket.id, sessionToken: randomBytes(32).toString("base64url"), userId: socket.data.userId };
+    const player: Player = { id, name: safeName, isHost: true, connected: true, isAlive: true, ready: false, avatar: safeChoice(avatar, AVATARS, "detective"), accessory: safeChoice(accessory, ACCESSORIES, "none"), socketId: socket.id, sessionToken: randomBytes(32).toString("base64url"), userId: socket.data.userId };
     const room = createRoom(code, safeRoomName, player, socket.data.userId);
     rooms.set(code, room);
     socket.join(code);
@@ -698,7 +701,7 @@ io.on("connection", socket => {
     emitRoom(room);
   });
 
-  socket.on("room:join", ({ code, name, playerId, playerToken }) => {
+  socket.on("room:join", ({ code, name, playerId, playerToken, avatar, accessory }) => {
     const roomCode = String(code ?? "").trim();
     const room = rooms.get(roomCode) ?? rooms.get(roomCode.toUpperCase());
     const safeName = String(name ?? "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 24);
@@ -706,17 +709,38 @@ io.on("connection", socket => {
     if (safeName.length < 2) { fail(socket.id, "Введи ім’я (щонайменше два символи)."); return; }
     let player = room.players.find(candidate => candidate.id === playerId);
     if (player && (!player.sessionToken || !safeEqual(String(playerToken ?? ""), player.sessionToken))) { fail(socket.id, "Не вдалося відновити захищену сесію гравця."); return; }
-    if (player) { player.socketId = socket.id; player.connected = true; player.name = safeName; }
+    if (player) { player.socketId = socket.id; player.connected = true; player.name = safeName; player.avatar = safeChoice(avatar, AVATARS, player.avatar || "detective"); player.accessory = safeChoice(accessory, ACCESSORIES, player.accessory || "none"); }
     else {
       if (room.status !== "lobby") { fail(socket.id, "Гра вже почалася. До неї можна повернутися лише з цієї вкладки."); return; }
       const becomesHost = room.players.length === 0;
-      player = { id: randomUUID(), name: safeName, isHost: becomesHost, connected: true, isAlive: true, socketId: socket.id, sessionToken: randomBytes(32).toString("base64url"), userId: socket.data.userId };
+      player = { id: randomUUID(), name: safeName, isHost: becomesHost, connected: true, isAlive: true, ready: false, avatar: safeChoice(avatar, AVATARS, "detective"), accessory: safeChoice(accessory, ACCESSORIES, "none"), socketId: socket.id, sessionToken: randomBytes(32).toString("base64url"), userId: socket.data.userId };
       if (becomesHost) { room.hostId = player.id; room.players.forEach(candidate => candidate.isHost = false); }
       room.players.push(player);
     }
     socket.join(room.code);
     socket.emit("room:joined", { playerId: player.id, playerToken: player.sessionToken });
     sendPrivateState(room, player);
+    emitRoom(room);
+  });
+
+  socket.on("player:ready", ({ code, ready }) => {
+    const room = getRoom(socket.id, code);
+    if (!room || room.status !== "lobby" || typeof ready !== "boolean") return;
+    const player = room.players.find(candidate => candidate.socketId === socket.id);
+    if (!player) return;
+    player.ready = ready;
+    emitRoom(room);
+  });
+
+  socket.on("player:customize", ({ code, name, avatar, accessory }) => {
+    const room = getRoom(socket.id, code);
+    if (!room || room.status !== "lobby") return;
+    const player = room.players.find(candidate => candidate.socketId === socket.id);
+    if (!player) return;
+    const safeName = typeof name === "string" ? name.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 24) : player.name;
+    if (safeName.length >= 2) player.name = safeName;
+    player.avatar = safeChoice(avatar, AVATARS, player.avatar);
+    player.accessory = safeChoice(accessory, ACCESSORIES, player.accessory);
     emitRoom(room);
   });
 
@@ -758,6 +782,8 @@ io.on("connection", socket => {
     if (!room) return;
     if (room.hostId !== room.players.find(player => player.socketId === socket.id)?.id) { fail(socket.id, "Почати гру може лише організатор."); return; }
     if (room.status !== "lobby") { fail(socket.id, "Гра вже почалася."); return; }
+    const onlinePlayers = room.players.filter(player => player.connected);
+    if (onlinePlayers.some(player => !player.ready)) { fail(socket.id, "Почати можна, коли всі гравці натиснуть «Готовий»."); return; }
     if (!startGame(room)) { fail(socket.id, `Для початку потрібні щонайменше ${MIN_PLAYERS} гравців онлайн.`); return; }
     emitRoom(room);
   });
