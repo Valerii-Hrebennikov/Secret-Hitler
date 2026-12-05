@@ -3,7 +3,7 @@ import express from "express";
 import cors from "cors";
 import { createServer } from "node:http";
 import { resolve } from "node:path";
-import { randomInt, randomUUID, randomBytes, timingSafeEqual, createHmac, scryptSync } from "node:crypto";
+import { randomInt, randomUUID, randomBytes, timingSafeEqual, createHmac } from "node:crypto";
 import { Server } from "socket.io";
 import { cert, getApps, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
@@ -93,91 +93,28 @@ app.post("/auth/logout", requireTrustedOrigin, (_req, res) => res.json({ ok: tru
 
 app.post("/auth/admin/login", requireTrustedOrigin, async (req, res) => {
   const sessionSecret = process.env.ADMIN_SESSION_SECRET ?? "";
-  const ownerUsername = (process.env.SUPER_ADMIN_USERNAME ?? "").trim();
-  const ownerPasswordSalt = process.env.SUPER_ADMIN_PASSWORD_SALT ?? "";
-  const ownerPasswordHash = process.env.SUPER_ADMIN_PASSWORD_HASH ?? "";
-  if (!ownerUsername || !/^[0-9a-f]{32}$/.test(ownerPasswordSalt) || !/^[0-9a-f]{128}$/.test(ownerPasswordHash) || sessionSecret.length < 32) { res.status(503).json({ error: "Вхід супер-адміністратора ще не налаштовано на сервері." }); return; }
-  const address = req.ip || "unknown";
-  const attempt = adminLoginAttempts.get(address);
-  if (attempt && attempt.expiresAt > Date.now() && attempt.count >= 10) { res.status(429).json({ error: "Забагато спроб. Спробуй пізніше." }); return; }
-  const username = typeof req.body?.username === "string" ? req.body.username.trim() : "";
-  const password = typeof req.body?.password === "string" ? req.body.password : "";
-  const usernameLower = username.toLowerCase();
-  let role: "owner" | "manager" | null = null;
+  const allowedEmails = new Set((process.env.SUPER_ADMIN_EMAILS ?? "").split(",").map(value => value.trim().toLowerCase()).filter(Boolean));
+  if (!firebaseAuth || allowedEmails.size === 0 || sessionSecret.length < 32) { res.status(503).json({ error: "Вхід супер-адміністратора ще не налаштовано на сервері." }); return; }
   try {
-    if (safeEqual(usernameLower, ownerUsername.toLowerCase()) && verifyAdminPassword(password, `${ownerPasswordSalt}:${ownerPasswordHash}`)) {
-      role = "owner";
-    } else if (firestore && /^[a-z0-9_.-]{3,32}$/.test(usernameLower)) {
-      const matches = await firestore.collection("adminAccounts").where("usernameLower", "==", usernameLower).limit(1).get();
-      const manager = matches.docs[0];
-      if (manager && verifyAdminPassword(password, String(manager.get("passwordHash") ?? ""))) role = "manager";
-    }
-  } catch (error) {
-    console.error("Admin login failed", error);
-    res.status(503).json({ error: "Не вдалося перевірити облікові дані адміністратора." });
-    return;
-  }
-  if (!role) {
-    const current = !attempt || attempt.expiresAt <= Date.now() ? { count: 0, expiresAt: Date.now() + 15 * 60_000 } : attempt;
-    current.count++;
-    adminLoginAttempts.set(address, current);
-    res.status(401).json({ error: "Неправильний логін або пароль." });
-    return;
-  }
-  adminLoginAttempts.delete(address);
-  const expiry = Date.now() + 12 * 60 * 60_000;
-  for (const [id, session] of activeAdminSessions) if (session.expiresAt <= Date.now()) activeAdminSessions.delete(id);
-  const nonce = randomBytes(16).toString("hex");
-  activeAdminSessions.set(nonce, { expiresAt: expiry, usernameLower, role });
-  const payload = Buffer.from(`${username}|${role}|${expiry}|${nonce}`).toString("base64url");
-  const signature = createHmac("sha256", sessionSecret).update(payload).digest("base64url");
-  res.cookie("sho-admin-session", `${payload}.${signature}`, cookieOptions(12 * 60 * 60_000));
-  res.json({ ok: true, username, role });
+    const token = bearerToken(req);
+    if (!token) { res.status(401).json({ error: "Увійди через Google-акаунт супер-адміністратора." }); return; }
+    const identity = await firebaseAuth.verifyIdToken(token);
+    const email = (identity.email ?? "").trim().toLowerCase();
+    if (!identity.email_verified || !allowedEmails.has(email)) { res.status(403).json({ error: "Цей Google-акаунт не має прав супер-адміністратора." }); return; }
+    const expiry = Date.now() + 12 * 60 * 60_000;
+    for (const [id, expiresAt] of activeAdminSessions) if (expiresAt <= Date.now()) activeAdminSessions.delete(id);
+    const nonce = randomBytes(16).toString("hex"); activeAdminSessions.set(nonce, expiry);
+    const payload = Buffer.from(`${email}|${expiry}|${nonce}`).toString("base64url");
+    const signature = createHmac("sha256", sessionSecret).update(payload).digest("base64url");
+    res.cookie("sho-admin-session", `${payload}.${signature}`, cookieOptions(12 * 60 * 60_000));
+    res.json({ ok: true, email });
+  } catch { res.status(401).json({ error: "Не вдалося підтвердити Google-акаунт." }); }
 });
 
 app.get("/auth/admin/me", requireTrustedOrigin, (req, res) => {
-  const session = adminSession(req);
-  if (!session) { res.status(401).json({ error: "Потрібно увійти." }); return; }
-  res.json({ username: session.username, role: session.role });
-});
-
-app.get("/admin/access", requireTrustedOrigin, requireOwner, async (_req, res) => {
-  if (!firestore) { res.status(503).json({ error: "Firebase Firestore не налаштований." }); return; }
-  try {
-    const snapshot = await firestore.collection("adminAccounts").orderBy("createdAt", "desc").limit(100).get();
-    res.json(snapshot.docs.map(doc => ({ id: doc.id, username: doc.get("username"), role: "manager", createdAt: doc.get("createdAt")?.toDate?.()?.toISOString?.() ?? null })));
-  } catch (error) { console.error("Admin access list failed", error); res.status(503).json({ error: "Не вдалося завантажити адміністраторів." }); }
-});
-
-app.post("/admin/access", requireTrustedOrigin, requireOwner, async (req, res) => {
-  if (!firestore) { res.status(503).json({ error: "Firebase Firestore не налаштований." }); return; }
-  const username = typeof req.body?.username === "string" ? req.body.username.trim() : "";
-  const usernameLower = username.toLowerCase();
-  const password = typeof req.body?.password === "string" ? req.body.password : "";
-  if (!/^[a-zA-Z0-9_.-]{3,32}$/.test(username) || password.length < 12 || password.length > 128) {
-    res.status(400).json({ error: "Логін має містити 3–32 латинські літери, цифри або . _ -. Пароль — щонайменше 12 символів." }); return;
-  }
-  try {
-    const existing = await firestore.collection("adminAccounts").where("usernameLower", "==", usernameLower).limit(1).get();
-    if (!existing.empty || usernameLower === (process.env.SUPER_ADMIN_USERNAME ?? "").trim().toLowerCase()) { res.status(409).json({ error: "Цей логін уже зайнятий." }); return; }
-    const id = randomUUID();
-    await firestore.collection("adminAccounts").doc(id).set({ username, usernameLower, passwordHash: hashAdminPassword(password), role: "manager", createdAt: FieldValue.serverTimestamp() });
-    res.status(201).json({ ok: true, id, username, role: "manager" });
-  } catch (error) { console.error("Manager creation failed", error); res.status(503).json({ error: "Не вдалося створити менеджера." }); }
-});
-
-app.delete("/admin/access/:id", requireTrustedOrigin, requireOwner, async (req, res) => {
-  if (!firestore) { res.status(503).json({ error: "Firebase Firestore не налаштований." }); return; }
-  const id = String(req.params.id ?? "");
-  try {
-    const reference = firestore.collection("adminAccounts").doc(id);
-    const manager = await reference.get();
-    if (!manager.exists) { res.status(404).json({ error: "Менеджера не знайдено." }); return; }
-    const usernameLower = String(manager.get("usernameLower") ?? "");
-    await reference.delete();
-    for (const [nonce, session] of activeAdminSessions) if (session.usernameLower === usernameLower) activeAdminSessions.delete(nonce);
-    res.json({ ok: true });
-  } catch (error) { console.error("Manager removal failed", error); res.status(503).json({ error: "Не вдалося відкликати доступ менеджера." }); }
+  const username = adminSessionUsername(req);
+  if (!username) { res.status(401).json({ error: "Потрібно увійти." }); return; }
+  res.json({ email: username });
 });
 
 app.post("/auth/admin/logout", requireTrustedOrigin, (req, res) => {
@@ -203,7 +140,7 @@ app.patch("/account/profile", requireTrustedOrigin, requireUser, async (req, res
   } catch (error) { console.error("Account profile update failed", error); res.status(503).json({ error: "Не вдалося зберегти ім’я." }); }
 });
 
-app.get("/admin/users", requireTrustedOrigin, requireOwner, async (_req, res) => {
+app.get("/admin/users", requireTrustedOrigin, requireAdmin, async (_req, res) => {
   if (!firestore) { res.status(503).json({ error: "Firestore не налаштований." }); return; }
   try {
     const snapshot = await firestore.collection("users").orderBy("updatedAt", "desc").limit(200).get();
@@ -214,7 +151,7 @@ app.get("/admin/users", requireTrustedOrigin, requireOwner, async (_req, res) =>
   } catch (error) { console.error("Admin users query failed", error); res.status(503).json({ error: "Не вдалося завантажити акаунти." }); }
 });
 
-app.get("/admin/reports", requireTrustedOrigin, requireOwner, async (_req, res) => {
+app.get("/admin/reports", requireTrustedOrigin, requireAdmin, async (_req, res) => {
   if (!firestore) { res.status(503).json({ error: "Firestore не налаштований." }); return; }
   try {
     const snapshot = await firestore.collection("moderationReports").orderBy("createdAt", "desc").limit(100).get();
@@ -222,7 +159,7 @@ app.get("/admin/reports", requireTrustedOrigin, requireOwner, async (_req, res) 
   } catch (error) { console.error("Moderation reports query failed", error); res.status(503).json({ error: "Не вдалося завантажити звіти." }); }
 });
 
-app.patch("/admin/users/:uid", requireTrustedOrigin, requireOwner, async (req, res) => {
+app.patch("/admin/users/:uid", requireTrustedOrigin, requireAdmin, async (req, res) => {
   if (!firestore || !firebaseAuth) { res.status(503).json({ error: "Firebase не налаштований." }); return; }
   const uid = String(req.params.uid ?? "");
   const displayName = typeof req.body?.displayName === "string" ? req.body.displayName.trim().slice(0, 60) : undefined;
@@ -314,8 +251,7 @@ function makeRoomCode() {
   return code;
 }
 
-const activeAdminSessions = new Map<string, { expiresAt: number; usernameLower: string; role: "owner" | "manager" }>();
-const adminLoginAttempts = new Map<string, { count: number; expiresAt: number }>();
+const activeAdminSessions = new Map<string, number>();
 const failedRoomLookups = new Map<string, { count: number; expires: number }>();
 type AccountUser = { id: string; email: string; displayName: string };
 type AuthenticatedRequest = express.Request & { user?: AccountUser };
@@ -348,9 +284,7 @@ async function requireUser(req: express.Request, res: express.Response, next: ex
     next();
   } catch { res.status(503).json({ error: "Не вдалося перевірити акаунт." }); }
 }
-type AdminRole = "owner" | "manager";
-type AdminSession = { username: string; usernameLower: string; role: AdminRole };
-function adminSession(req: express.Request): AdminSession | null {
+function adminSessionUsername(req: express.Request): string | null {
   const secret = process.env.ADMIN_SESSION_SECRET ?? "";
   const token = cookieValue(req.headers.cookie, "sho-admin-session");
   const [payload, signature] = token.split(".");
@@ -358,32 +292,14 @@ function adminSession(req: express.Request): AdminSession | null {
   const expected = createHmac("sha256", secret).update(payload).digest("base64url");
   if (!safeEqual(signature, expected)) return null;
   try {
-    const [username, role, expiryText, nonce] = Buffer.from(payload, "base64url").toString().split("|");
-    const expiry = Number(expiryText);
-    const record = activeAdminSessions.get(nonce ?? "");
-    if (!username || (role !== "owner" && role !== "manager") || !Number.isSafeInteger(expiry) || expiry < Date.now() || !record || record.expiresAt !== expiry || record.usernameLower !== username.toLowerCase() || record.role !== role) return null;
-    return { username, usernameLower: username.toLowerCase(), role };
+    const [username, expiry, nonce] = Buffer.from(payload, "base64url").toString().split("|");
+    if (!username || !/^[0-9]+$/.test(expiry ?? "") || Number(expiry) < Date.now() || activeAdminSessions.get(nonce ?? "") !== Number(expiry)) return null;
+    return username;
   } catch { return null; }
 }
 function requireAdmin(req: express.Request, res: express.Response, next: express.NextFunction) {
-  if (!adminSession(req)) { res.status(401).json({ error: "Увійди як адміністратор." }); return; }
+  if (!adminSessionUsername(req)) { res.status(401).json({ error: "Увійди як супер-адміністратор." }); return; }
   next();
-}
-function requireOwner(req: express.Request, res: express.Response, next: express.NextFunction) {
-  const session = adminSession(req);
-  if (!session) { res.status(401).json({ error: "Увійди як адміністратор." }); return; }
-  if (session.role !== "owner") { res.status(403).json({ error: "Цю дію може виконати лише власник проєкту." }); return; }
-  next();
-}
-function hashAdminPassword(password: string) {
-  const salt = randomBytes(16);
-  return `${salt.toString("hex")}:${scryptSync(password, salt, 64).toString("hex")}`;
-}
-function verifyAdminPassword(password: string, stored: string) {
-  const [saltHex, hashHex] = stored.split(":");
-  if (!saltHex || !hashHex || !/^[0-9a-f]{32}$/.test(saltHex) || !/^[0-9a-f]{128}$/.test(hashHex)) return false;
-  const actual = scryptSync(password, Buffer.from(saltHex, "hex"), 64).toString("hex");
-  return safeEqual(actual, hashHex);
 }
 
 function shuffle<T>(items: T[]): T[] {
@@ -779,10 +695,10 @@ io.on("connection", socket => {
   socket.on("game:start", ({ code }) => {
     const room = getRoom(socket.id, code);
     if (!room) return;
-    if (room.hostId !== room.players.find(player => player.socketId === socket.id)?.id) { fail(socket.id, "Почати гру може лише організатор."); return; }
+    if (room.ownerUserId !== socket.data.userId || room.hostId !== room.players.find(player => player.socketId === socket.id)?.id) { fail(socket.id, "Почати гру може лише організатор зі свого акаунта."); return; }
     if (room.status !== "lobby") { fail(socket.id, "Гра вже почалася."); return; }
     const onlinePlayers = room.players.filter(player => player.connected);
-    if (onlinePlayers.some(player => !player.ready)) { fail(socket.id, "Почати можна, коли всі гравці натиснуть «Готовий»."); return; }
+    if (onlinePlayers.some(player => !player.ready)) { fail(socket.id, "Почати можна, коли всі гравці натиснуть «Готовий». "); return; }
     if (!startGame(room)) { fail(socket.id, `Для початку потрібні щонайменше ${MIN_PLAYERS} гравців онлайн.`); return; }
     emitRoom(room);
   });
@@ -932,14 +848,16 @@ io.on("connection", socket => {
     if (room.status === "game") { fail(socket.id, "Після початку гри закрий вкладку, щоб мати змогу повернутися."); return; }
     const [leaving] = room.players.splice(index, 1);
     socket.leave(room.code);
-    if (room.players.length === 0) {
+    if (room.hostId === leaving.id) {
+      io.to(room.code).emit("room:closed", { message: "Організатор закрив кімнату." });
       rooms.delete(room.code);
       if (firestore) void firestore.collection("rooms").doc(room.code).delete();
       return;
     }
-    if (room.hostId === leaving.id) {
-      const next = room.players.find(player => player.connected);
-      if (next) { room.hostId = next.id; room.players.forEach(player => player.isHost = player.id === next.id); }
+    if (room.players.length === 0) {
+      rooms.delete(room.code);
+      if (firestore) void firestore.collection("rooms").doc(room.code).delete();
+      return;
     }
     emitRoom(room);
   });
@@ -949,10 +867,6 @@ io.on("connection", socket => {
       const player = room.players.find(candidate => candidate.socketId === socket.id);
       if (!player) continue;
       player.connected = false;
-      if (room.status === "lobby" && room.hostId === player.id) {
-        const next = room.players.find(candidate => candidate.connected);
-        if (next) { room.hostId = next.id; room.players.forEach(candidate => candidate.isHost = candidate.id === next.id); }
-      }
       emitRoom(room);
     }
   });
