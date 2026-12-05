@@ -119,6 +119,7 @@ export default function Home() {
 
   useEffect(() => {
     const displayTab = new URLSearchParams(window.location.search).get("display") === "1";
+    const ownerToken = new URLSearchParams(window.location.search).get("ownerToken") ?? "";
     const s = io(process.env.NEXT_PUBLIC_SOCKET_URL ?? process.env.NEXT_PUBLIC_API_URL ?? fallbackApi, {
       withCredentials: true,
       auth: callback => {
@@ -149,12 +150,12 @@ export default function Home() {
     if(savedName)setName(savedName);
     setSelectedAvatar(localStorage.getItem("sho-avatar")??"detective"); setSelectedAccessory(localStorage.getItem("sho-accessory")??"none");
     if(savedCode&&savedName&&savedPlayer){setCode(savedCode);setJoinOnly(true);}
-    s.on("connect", () => { setNotice(current=>current?.text.includes("ігровому сервері")?null:current); const pathCode=decodeURIComponent(window.location.pathname.split("/").filter(Boolean).at(-1)??""); const c=displayTab?pathCode:sessionStorage.getItem("sho-code"), n=sessionStorage.getItem("sho-name"), p=sessionStorage.getItem("sho-player"), t=sessionStorage.getItem("sho-player-token"); const avatar=localStorage.getItem("sho-avatar")??"detective", accessory=localStorage.getItem("sho-accessory")??"none"; if(displayTab&&c){s.emit("room:watch",{code:c});}else if(c&&n&&p&&t){s.emit("room:join",{code:c,name:n,playerId:p,playerToken:t,avatar,accessory});} });
+    s.on("connect", () => { setNotice(current=>current?.text.includes("ігровому сервері")?null:current); const pathCode=decodeURIComponent(window.location.pathname.split("/").filter(Boolean).at(-1)??""); const c=displayTab?pathCode:sessionStorage.getItem("sho-code"), n=sessionStorage.getItem("sho-name"), p=sessionStorage.getItem("sho-player"), t=sessionStorage.getItem("sho-player-token"); const avatar=localStorage.getItem("sho-avatar")??"detective", accessory=localStorage.getItem("sho-accessory")??"none"; if(displayTab&&c){s.emit("room:watch",{code:c,ownerToken});}else if(c&&n&&p&&t){s.emit("room:join",{code:c,name:n,playerId:p,playerToken:t,avatar,accessory});} });
     s.on("connect_error",()=>{setNotice({type:"error",text:"Немає зв’язку з ігровим сервером. Спробуй оновити сторінку."});setBusy(false);});
     s.on("room:update",(next:PublicRoom)=>{setRoom(next);sessionStorage.setItem("sho-code",next.code);setBusy(false);setOwnedRooms(current=>current.map(item=>item.code===next.code?{...item,status:next.status,players:next.players.length,connected:next.players.filter(p=>p.connected).length}:item));});
-    s.on("room:created",(created:{code:string;name:string})=>{setOwnedRooms(current=>[{...created,status:"lobby",players:0,connected:0},...current.filter(item=>item.code!==created.code)]);const roomUrl=`/${encodeURIComponent(created.code)}?display=1`;if(roomTabRef.current&&!roomTabRef.current.closed){roomTabRef.current.location.href=roomUrl;}else{window.history.replaceState({},"",roomUrl);setIsAccountRoute(false);setIsPlayRoute(false);setJoinOnly(false);setIsRoomDisplay(true);}});
+    s.on("room:created",(created:{code:string;name:string;ownerToken:string})=>{setOwnedRooms(current=>[{code:created.code,name:created.name,status:"lobby",players:0,connected:0},...current.filter(item=>item.code!==created.code)]);const roomUrl=`/${encodeURIComponent(created.code)}?display=1&ownerToken=${encodeURIComponent(created.ownerToken)}`;if(roomTabRef.current&&!roomTabRef.current.closed){roomTabRef.current.location.href=roomUrl;}else{window.history.replaceState({},"",roomUrl);setIsAccountRoute(false);setIsPlayRoute(false);setJoinOnly(false);setIsRoomDisplay(true);}});
     s.on("room:joined",({playerId:id,playerToken}:{playerId:string;playerToken:string})=>{setPlayerId(id);sessionStorage.setItem("sho-player",id);sessionStorage.setItem("sho-player-token",playerToken);setBusy(false);});
-    s.on("room:watch:joined",()=>{setIsRoomDisplay(true);setBusy(false);});
+    s.on("room:watch:joined",()=>{setIsRoomDisplay(true);setNotice(null);setBusy(false);});
     s.on("chat:message",(message:ChatMessage)=>setChatMessages(current=>[...current.slice(-99),message]));
     s.on("chat:warning",(data:{message:string})=>setNotice({type:"error",text:data.message}));
     s.on("game:role",(data:PrivateRoleCard)=>{setRoleCard(data);const key=`sho-role-seen:${sessionStorage.getItem("sho-code")}:${sessionStorage.getItem("sho-player")}`;setRoleStage(sessionStorage.getItem(key)==="1"?null:"envelope");});
