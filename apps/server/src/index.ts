@@ -595,24 +595,19 @@ io.on("connection", socket => {
     next();
   });
 
-  socket.on("room:create", async ({ name, roomName, avatar, accessory }) => {
+  socket.on("room:create", async ({ roomName }) => {
     if (typeof socket.data.userId !== "string") { fail(socket.id, "Увійди через Google, щоб створювати кімнати."); return; }
     if (socket.data.emailVerified !== true) { fail(socket.id, "Підтвердь адресу електронної пошти, щоб створювати кімнати."); return; }
     const profile = firestore ? await firestore.collection("users").doc(socket.data.userId).get() : null;
     if (!profile?.get("privacyConsent.version")) { fail(socket.id, "Підтвердь політику конфіденційності в налаштуваннях акаунта."); return; }
     if (createdRoom || rooms.size >= 5000) { fail(socket.id, "Зараз не можна створити ще одну кімнату."); return; }
     createdRoom = true;
-    const safeName = String(name ?? "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 24);
-    if (safeName.length < 2) { fail(socket.id, "Введи ім’я (щонайменше два символи)."); return; }
     const safeRoomName = String(roomName ?? "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 60);
     if (safeRoomName.length < 2) { fail(socket.id, "Назва кімнати має містити щонайменше два символи."); return; }
-    const id = randomUUID();
     const code = makeRoomCode();
-    const player: Player = { id, name: safeName, isHost: true, connected: true, isAlive: true, ready: false, avatar: safeChoice(avatar, AVATARS, "detective"), accessory: safeChoice(accessory, ACCESSORIES, "none"), socketId: socket.id, sessionToken: randomBytes(32).toString("base64url"), userId: socket.data.userId };
-    const room = createRoom(code, safeRoomName, player, socket.data.userId);
+    const room = createRoom(code, safeRoomName, undefined, socket.data.userId);
     rooms.set(code, room);
     socket.join(code);
-    socket.emit("room:joined", { playerId: id, playerToken: player.sessionToken });
     socket.emit("room:created", { code, name: room.name });
     emitRoom(room);
   });
@@ -628,7 +623,6 @@ io.on("connection", socket => {
     if (player) { player.socketId = socket.id; player.connected = true; player.name = safeName; player.avatar = safeChoice(avatar, AVATARS, player.avatar || "detective"); player.accessory = safeChoice(accessory, ACCESSORIES, player.accessory || "none"); }
     else {
       if (room.status !== "lobby") { fail(socket.id, "Гра вже почалася. До неї можна повернутися лише з цієї вкладки."); return; }
-      if (room.players.length === 0 || !room.players.some(candidate => candidate.id === room.hostId)) { fail(socket.id, "Організатор ще не відкрив цю кімнату. Попроси його створити нову й надіслати код."); return; }
       player = { id: randomUUID(), name: safeName, isHost: false, connected: true, isAlive: true, ready: false, avatar: safeChoice(avatar, AVATARS, "detective"), accessory: safeChoice(accessory, ACCESSORIES, "none"), socketId: socket.id, sessionToken: randomBytes(32).toString("base64url"), userId: socket.data.userId };
       room.players.push(player);
     }
@@ -638,15 +632,14 @@ io.on("connection", socket => {
     emitRoom(room);
   });
 
-  socket.on("room:watch", ({ code, playerId, playerToken }) => {
+  socket.on("room:watch", ({ code }) => {
     const room = rooms.get(String(code ?? "").trim().toUpperCase());
-    const player = room?.players.find(candidate => candidate.id === playerId);
-    if (!room || !player || player.id !== room.hostId || room.ownerUserId !== socket.data.userId || !safeEqual(String(playerToken ?? ""), player.sessionToken)) {
+    if (!room || !socket.data.userId || room.ownerUserId !== socket.data.userId) {
       fail(socket.id, "Не вдалося відкрити екран очікування цієї кімнати.");
       return;
     }
     socket.join(room.code);
-    socket.emit("room:watch:joined", { playerId: player.id });
+    socket.emit("room:watch:joined", { isOwner: true });
     emitRoom(room);
   });
 
@@ -710,9 +703,9 @@ io.on("connection", socket => {
   });
 
   socket.on("game:start", ({ code }) => {
-    const room = getRoom(socket.id, code);
-    if (!room) return;
-    if (room.ownerUserId !== socket.data.userId || room.hostId !== room.players.find(player => player.socketId === socket.id)?.id) { fail(socket.id, "Почати гру може лише організатор зі свого акаунта."); return; }
+    if (typeof socket.data.userId !== "string") { fail(socket.id, "Почати гру може лише організатор зі свого акаунта."); return; }
+    const room = rooms.get(String(code ?? "").trim().toUpperCase());
+    if (!room || room.ownerUserId !== socket.data.userId) { fail(socket.id, "Ця кімната не належить твоєму акаунту або вже закрита."); return; }
     if (room.status !== "lobby") { fail(socket.id, "Гра вже почалася."); return; }
     if (!startGame(room)) { fail(socket.id, `Для початку потрібні щонайменше ${MIN_PLAYERS} гравців онлайн.`); return; }
     emitRoom(room);
@@ -904,6 +897,10 @@ async function initializeFirebase() {
     const room = document.get("state") as Room | undefined;
     if (!room?.code || !Array.isArray(room.players)) continue;
     room.players.forEach(player => { player.connected = false; player.socketId = ""; });
+    if (room.status === "lobby") {
+      room.players = room.players.filter(player => player.id !== room.hostId && !player.isHost);
+      room.hostId = randomUUID();
+    }
     rooms.set(room.code, room);
   }
 }
