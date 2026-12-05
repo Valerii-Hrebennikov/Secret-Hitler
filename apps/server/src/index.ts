@@ -638,6 +638,23 @@ io.on("connection", socket => {
     emitRoom(room);
   });
 
+  socket.on("room:watch", ({ code, playerId, playerToken }) => {
+    const room = rooms.get(String(code ?? "").trim().toUpperCase());
+    const player = room?.players.find(candidate => candidate.id === playerId);
+    if (!room || !player || player.id !== room.hostId || room.ownerUserId !== socket.data.userId || !safeEqual(String(playerToken ?? ""), player.sessionToken)) {
+      fail(socket.id, "Не вдалося відкрити екран очікування цієї кімнати.");
+      return;
+    }
+    socket.join(room.code);
+    socket.emit("room:watch:joined", { playerId: player.id });
+    emitRoom(room);
+  });
+
+  socket.on("room:unwatch", ({ code }) => {
+    const roomCode = String(code ?? "").trim().toUpperCase();
+    if (roomCode) socket.leave(roomCode);
+  });
+
   socket.on("player:ready", ({ code, ready }) => {
     const room = getRoom(socket.id, code);
     if (!room || room.status !== "lobby" || typeof ready !== "boolean") return;
@@ -697,10 +714,18 @@ io.on("connection", socket => {
     if (!room) return;
     if (room.ownerUserId !== socket.data.userId || room.hostId !== room.players.find(player => player.socketId === socket.id)?.id) { fail(socket.id, "Почати гру може лише організатор зі свого акаунта."); return; }
     if (room.status !== "lobby") { fail(socket.id, "Гра вже почалася."); return; }
-    const onlinePlayers = room.players.filter(player => player.connected);
-    if (onlinePlayers.some(player => !player.ready)) { fail(socket.id, "Почати можна, коли всі гравці натиснуть «Готовий». "); return; }
     if (!startGame(room)) { fail(socket.id, `Для початку потрібні щонайменше ${MIN_PLAYERS} гравців онлайн.`); return; }
     emitRoom(room);
+  });
+
+  socket.on("game:start-owned", ({ code }) => {
+    if (typeof socket.data.userId !== "string") { fail(socket.id, "Увійди в акаунт організатора, щоб почати гру."); return; }
+    const room = rooms.get(String(code ?? "").trim().toUpperCase());
+    if (!room || room.ownerUserId !== socket.data.userId) { fail(socket.id, "Ця кімната не належить твоєму акаунту або вже закрита."); return; }
+    if (room.status !== "lobby") { fail(socket.id, "Ця гра вже почалася."); return; }
+    if (!startGame(room)) { fail(socket.id, `Для початку потрібні щонайменше ${MIN_PLAYERS} гравців онлайн.`); return; }
+    emitRoom(room);
+    socket.emit("room:update", publicRoom(room));
   });
 
   socket.on("election:nominate", ({ code, chancellorId }) => {
