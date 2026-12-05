@@ -702,6 +702,18 @@ io.on("connection", socket => {
     io.to(room.code).emit("chat:message", { id: randomUUID(), playerId: player.id, playerName: player.name, text: message, createdAt: new Date().toISOString() });
   });
 
+  socket.on("voice:signal", ({ code, to, description, candidate }) => {
+    const room = getRoom(socket.id, code);
+    if (!room || room.status !== "game") return;
+    const sender = room.players.find(player => player.socketId === socket.id);
+    const recipient = room.players.find(player => player.id === to && player.connected && player.socketId);
+    if (!sender || !recipient || sender.id === recipient.id) return;
+    const safeDescription = description && typeof description === "object" && (description.type === "offer" || description.type === "answer") && typeof description.sdp === "string" && description.sdp.length <= 80_000 ? { type: description.type, sdp: description.sdp } : undefined;
+    const safeCandidate = candidate && typeof candidate === "object" && typeof candidate.candidate === "string" && candidate.candidate.length <= 4_000 ? candidate : undefined;
+    if (!safeDescription && !safeCandidate) return;
+    io.to(recipient.socketId).emit("voice:signal", { from: sender.id, description: safeDescription, candidate: safeCandidate });
+  });
+
   socket.on("game:start", ({ code }) => {
     if (typeof socket.data.userId !== "string") { fail(socket.id, "Почати гру може лише організатор зі свого акаунта."); return; }
     const room = rooms.get(String(code ?? "").trim().toUpperCase());
