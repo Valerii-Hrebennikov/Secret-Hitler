@@ -345,12 +345,20 @@ function VoiceChat({socket,roomCode,players,playerId}:{socket:Socket|null;roomCo
       const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false}); localStream.current=stream;
       playersRef.current.filter(player=>player.id!==playerId&&player.connected).forEach(player=>ensurePeerRef.current?.(player.id)?.pc.addTrack(stream.getAudioTracks()[0],stream));
       setMicEnabled(true);
-    }catch(error){setVoiceError(error instanceof Error?error.message:"Не вдалося отримати доступ до мікрофона.");}
+    }catch(error){setVoiceError(voicePermissionMessage(error));}
   };
   return <div className="mt-5 border border-[#493b36] bg-[#151312] p-4"><div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="m-0 text-base font-bold">Голосовий чат</h3><p className="mb-0 mt-1 text-xs text-[#8f8377]">Мікрофон вимкнений, доки ти його не ввімкнеш.</p></div><button type="button" aria-pressed={micEnabled} disabled={!playerId} onClick={()=>void toggleMic()} className={`${micEnabled?button:primary} min-h-11 px-4`}>{micEnabled?"Вимкнути мікрофон":"Увімкнути мікрофон"}</button></div>{voiceError&&<p role="status" className="mb-0 mt-3 text-sm text-[#dd7474]">{voiceError}</p>}{Object.entries(remoteStreams).map(([id,stream])=><RemoteVoiceAudio key={id} stream={stream}/>)}</div>;
 }
 
 function RemoteVoiceAudio({stream}:{stream:MediaStream}) { const audio=useRef<HTMLAudioElement>(null); useEffect(()=>{const element=audio.current;if(!element)return;element.srcObject=stream;void element.play().catch(()=>undefined);},[stream]);return <audio ref={audio} autoPlay playsInline className="hidden"/>; }
+
+function voicePermissionMessage(error:unknown) {
+  const name=error instanceof DOMException?error.name:"";
+  if(name==="NotAllowedError"||name==="SecurityError")return "Браузер не надав доступ до мікрофона. Натисни значок налаштувань біля адреси сайту → Налаштування сайту → Мікрофон → Дозволити, потім натисни «Увімкнути мікрофон» ще раз. Якщо доступ заблокований у macOS, дозволь його в Системні параметри → Конфіденційність і безпека → Мікрофон.";
+  if(name==="NotFoundError"||name==="DevicesNotFoundError")return "Не знайшов мікрофон. Під’єднай його й перевір, чи вибрано правильний пристрій у налаштуваннях звуку.";
+  if(name==="NotReadableError"||name==="TrackStartError")return "Не вдалося ввімкнути мікрофон. Можливо, його зараз використовує інша програма.";
+  return "Не вдалося отримати доступ до мікрофона. Перевір його підключення та дозвіл у браузері.";
+}
 
 function PolicyBoard({room}:{room:PublicRoom}) {
   const count=room.players.length; const profile=count<=6?"5–6":count<=8?"7–8":"9+";
