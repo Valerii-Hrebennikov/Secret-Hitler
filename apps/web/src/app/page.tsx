@@ -108,7 +108,7 @@ export default function Home() {
   const joinUrl = useMemo(() => room && typeof window !== "undefined" ? `${window.location.origin}/${encodeURIComponent(room.code)}` : "", [room]);
 
   useEffect(() => {
-    const s = io(process.env.NEXT_PUBLIC_SOCKET_URL ?? `${window.location.protocol}//${window.location.hostname}:4000`, {
+    const s = io(process.env.NEXT_PUBLIC_SOCKET_URL ?? process.env.NEXT_PUBLIC_API_URL ?? `${window.location.protocol}//${window.location.hostname}:4000`, {
       withCredentials: true,
       auth: callback => {
         const current = firebaseAuth?.currentUser;
@@ -138,10 +138,10 @@ export default function Home() {
     if(savedName)setName(savedName);
     setSelectedAvatar(localStorage.getItem("sho-avatar")??"detective"); setSelectedAccessory(localStorage.getItem("sho-accessory")??"none");
     if(savedCode&&savedName&&savedPlayer){setCode(savedCode);setJoinOnly(true);}
-    s.on("connect", () => { const c=sessionStorage.getItem("sho-code"), n=sessionStorage.getItem("sho-name"), p=sessionStorage.getItem("sho-player"), t=sessionStorage.getItem("sho-player-token"); const avatar=localStorage.getItem("sho-avatar")??"detective", accessory=localStorage.getItem("sho-accessory")??"none"; if(c&&n&&p&&t){s.emit("room:join",{code:c,name:n,playerId:p,playerToken:t,avatar,accessory});} });
+    s.on("connect", () => { setNotice(current=>current?.text.includes("ігровому сервері")?null:current); const c=sessionStorage.getItem("sho-code"), n=sessionStorage.getItem("sho-name"), p=sessionStorage.getItem("sho-player"), t=sessionStorage.getItem("sho-player-token"); const avatar=localStorage.getItem("sho-avatar")??"detective", accessory=localStorage.getItem("sho-accessory")??"none"; if(c&&n&&p&&t){s.emit("room:join",{code:c,name:n,playerId:p,playerToken:t,avatar,accessory});} });
     s.on("connect_error",()=>{setNotice({type:"error",text:"Немає зв’язку з ігровим сервером. Спробуй оновити сторінку."});setBusy(false);});
     s.on("room:update",(next:PublicRoom)=>{setRoom(next);sessionStorage.setItem("sho-code",next.code);setBusy(false);setOwnedRooms(current=>current.map(item=>item.code===next.code?{...item,status:next.status,players:next.players.length,connected:next.players.filter(p=>p.connected).length}:item));});
-    s.on("room:created",(created:{code:string;name:string})=>setOwnedRooms(current=>[{...created,status:"lobby",players:1,connected:1},...current.filter(item=>item.code!==created.code)]));
+    s.on("room:created",(created:{code:string;name:string})=>{setOwnedRooms(current=>[{...created,status:"lobby",players:1,connected:1},...current.filter(item=>item.code!==created.code)]);window.history.replaceState({},"",`/${encodeURIComponent(created.code)}`);setIsAccountRoute(false);setIsPlayRoute(false);setJoinOnly(false);});
     s.on("room:joined",({playerId:id,playerToken}:{playerId:string;playerToken:string})=>{setPlayerId(id);sessionStorage.setItem("sho-player",id);sessionStorage.setItem("sho-player-token",playerToken);setBusy(false);});
     s.on("chat:message",(message:ChatMessage)=>setChatMessages(current=>[...current.slice(-99),message]));
     s.on("chat:warning",(data:{message:string})=>setNotice({type:"error",text:data.message}));
