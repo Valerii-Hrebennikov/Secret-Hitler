@@ -24,6 +24,9 @@ export type PublicPlayer = {
   isHost: boolean;
   connected: boolean;
   isAlive: boolean;
+  ready: boolean;
+  avatar: string;
+  accessory: string;
 };
 
 export type PublicRoom = {
