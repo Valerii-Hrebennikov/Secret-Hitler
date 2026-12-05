@@ -97,6 +97,7 @@ export default function Home() {
   const roomTabRef = useRef<Window | null>(null);
   const [name, setName] = useState(""); const [roomName, setRoomName] = useState(""); const [code, setCode] = useState(""); const [joinOnly, setJoinOnly] = useState(false); const [isPlayRoute, setIsPlayRoute] = useState(false); const [isAccountRoute, setIsAccountRoute] = useState(false); const [routeReady, setRouteReady] = useState(false);
   const [isRoomDisplay, setIsRoomDisplay] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [account, setAccount] = useState<Account | null>(null); const [accountLoading, setAccountLoading] = useState(true); const [googleConfigured, setGoogleConfigured] = useState(false); const [ownedRooms, setOwnedRooms] = useState<OwnedRoom[]>([]);
   const [profileName, setProfileName] = useState(""); const [newEmail, setNewEmail] = useState(""); const [currentPassword, setCurrentPassword] = useState(""); const [newPassword, setNewPassword] = useState(""); const [confirmNewPassword, setConfirmNewPassword] = useState(""); const [profileMessage, setProfileMessage] = useState(""); const [profileBusy, setProfileBusy] = useState(false);
   const [room, setRoom] = useState<PublicRoom | null>(null); const [playerId, setPlayerId] = useState("");
@@ -109,6 +110,12 @@ export default function Home() {
   const [chatMessages,setChatMessages]=useState<ChatMessage[]>([]); const [chatText,setChatText]=useState("");
   const [landingPosterRevealing,setLandingPosterRevealing]=useState(false);
   const joinUrl = useMemo(() => room && typeof window !== "undefined" ? `${window.location.origin}/${encodeURIComponent(room.code)}` : "", [room]);
+
+  useEffect(() => {
+    const syncFullscreen = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", syncFullscreen);
+    return () => document.removeEventListener("fullscreenchange", syncFullscreen);
+  }, []);
 
   useEffect(() => {
     const displayTab = new URLSearchParams(window.location.search).get("display") === "1";
@@ -175,6 +182,7 @@ export default function Home() {
   const reset=()=>{if(room)emit(isRoomDisplay?"room:unwatch":"room:leave");setRoom(null);setRoleCard(null);setMembership(null);setRoleStage(null);setPlayerId("");if(!isRoomDisplay)["sho-player","sho-player-token","sho-code","sho-name"].forEach(key=>sessionStorage.removeItem(key));setIsAccountRoute(false);setIsPlayRoute(false);setIsRoomDisplay(false);window.history.replaceState({},"","/");};
   const openRoleEnvelope=()=>{setRoleStage("opening");window.setTimeout(()=>setRoleStage("card"),720);};
   const copyInvite=async()=>{if(!room)return;try{await navigator.clipboard.writeText(joinUrl);}catch{const el=document.createElement("textarea");el.value=joinUrl;document.body.appendChild(el);el.select();document.execCommand("copy");el.remove();}setCopied(true);setTimeout(()=>setCopied(false),1800);};
+  const toggleFullscreen=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{setNotice({type:"error",text:"Не вдалося відкрити повноекранний режим у цьому браузері."});}};
   const sendChat=(event:React.FormEvent)=>{event.preventDefault();const text=chatText.trim();if(!text||!room)return;socket?.emit("chat:send",{code:room.code,text});setChatText("");};
 
   const saveProfile = async (event: React.FormEvent) => {
@@ -249,7 +257,7 @@ export default function Home() {
       {room.status!=="lobby"&&<div className="mb-8 flex flex-wrap items-end justify-between gap-5"><div><p className="text-xs font-bold tracking-[.18em] text-[#c43840]">{room.name??(room.status==="finished"?"ГРУ ЗАВЕРШЕНО":"ТАЄМНА ГРА")}</p><h1 className="mt-3 text-5xl font-black tracking-[-.04em] sm:text-7xl">{room.status==="finished"?"Партія завершена.":"Політична арена."}</h1><p className="mt-3 text-base text-[#b2a79b]">{room.message??""}</p></div><div className="flex gap-2">{room.status==="game"&&roleCard&&roleStage===null&&<button className={button} onClick={()=>setRoleStage("envelope")}>Моя роль</button>}</div></div>}
       {notice&&<p className="mb-4 text-sm text-[#dd7474]">{notice.text}</p>}
 {room.status==="lobby"?((me?.isHost||isRoomDisplay)?(isRoomDisplay?<div className="mx-auto w-full max-w-7xl space-y-8 px-1 py-4 sm:space-y-10 sm:px-4">
-        <div className="flex items-center justify-between border-b border-[#493b36] pb-4"><div><p className="m-0 text-xs font-bold tracking-[.22em] text-[#c43840]">SECRET HITLER</p><p className="mb-0 mt-1 text-xs tracking-[.13em] text-[#8f8377]">КІМНАТА · {room.name}</p></div><div className="flex items-center gap-2 text-sm text-[#d8c9b8]"><span className="size-2 rounded-full bg-[#a9252d]"/><strong>{connected}</strong><span className="text-[#8f8377]">у кімнаті</span></div></div>
+        <div className="flex items-center justify-between border-b border-[#493b36] pb-4"><div><p className="m-0 text-xs font-bold tracking-[.22em] text-[#c43840]">SECRET HITLER</p><p className="mb-0 mt-1 text-xs tracking-[.13em] text-[#8f8377]">КІМНАТА · {room.name}</p></div><div className="flex items-center gap-4 text-sm text-[#d8c9b8]"><span className="flex items-center gap-2"><span className="size-2 rounded-full bg-[#a9252d]"/><strong>{connected}</strong><span className="text-[#8f8377]">у кімнаті</span></span><button type="button" onClick={()=>void toggleFullscreen()} className="grid size-10 place-items-center border border-[#493b36] text-xl transition hover:border-[#c8ad8b] hover:text-[#f1dfbd]" aria-label={isFullscreen?"Вийти з повного екрана":"На весь екран"} title={isFullscreen?"Вийти з повного екрана":"На весь екран"}>{isFullscreen?"⤢":"⛶"}</button></div></div>
         <div className="grid grid-cols-1 gap-5 border border-[#493b36] bg-[linear-gradient(115deg,#1c1715_0%,#211a18_62%,#2b1a1a_100%)] p-5 shadow-[0_22px_80px_rgba(0,0,0,.25)] sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:p-8 lg:p-10">
           <div className="flex h-full flex-col justify-center"><p className="m-0 text-xs font-bold tracking-[.2em] text-[#b2a79b]">ПРИЄДНУЙСЯ ДО ГРИ ЗА ПОСИЛАННЯМ</p><a className="mt-2 w-fit break-all text-base text-[#e2c7a9] underline decoration-[#75675d] underline-offset-4 sm:text-xl" href={joinUrl} target="_blank" rel="noreferrer">{joinUrl.replace(/^https?:\/\//,"")}</a><button className="mt-3 w-fit border border-[#5a4942] px-3 py-2 text-xs font-semibold" onClick={copyInvite}>{copied?"Скопійовано":"Копіювати посилання"}</button><p className="mb-0 mt-7 text-xs font-bold tracking-[.2em] text-[#b2a79b]">КОД КІМНАТИ</p><strong className="mt-1 font-mono text-6xl font-black tracking-[.2em] text-[#f1dfbd] sm:text-8xl">{room.code}</strong></div>
           <button className="sh-qr-button justify-self-center border border-[#796451] bg-[#eee5d4] p-3 sm:p-4" onClick={()=>setQrExpanded(true)} aria-label="Збільшити QR-код"><QRCodeSVG value={joinUrl} size={220} bgColor="#eee5d4" fgColor="#171311"/><small className="!text-[#332a22]">Натисни, щоб збільшити</small></button>
